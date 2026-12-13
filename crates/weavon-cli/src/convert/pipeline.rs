@@ -7,6 +7,7 @@ mod read;
 mod transform;
 
 use read::{ReadDocument, ReadOutcome, ReadRequest, expand_document, read_document};
+pub(crate) use transform::apply_filters;
 use transform::{audit_loss, finish_document, run_filters, set_writer_options};
 
 /// The inputs and the flags of one conversion, as the caller gives them.

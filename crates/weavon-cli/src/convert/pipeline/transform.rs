@@ -103,7 +103,7 @@ pub(super) fn set_writer_options(
 pub(super) fn run_filters(
     job: &Job<'_>,
     format: &FormatPlan<'_>,
-    mut doc: Pandoc,
+    doc: Pandoc,
     reader_options: &mut ReaderOptions,
     writer_options: &WriterOptions,
     has_lua_filter: bool,
@@ -145,6 +145,32 @@ pub(super) fn run_filters(
         }
         options
     });
+    apply_filters(
+        settings,
+        data_dir,
+        &to_spec.name,
+        &from_spec.name,
+        doc,
+        reader_options,
+        lua_writer_options.as_ref().unwrap_or(writer_options),
+        context,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a filter gets the settings, the data folder, both formats, both option sets and the context"
+)]
+pub(crate) fn apply_filters(
+    settings: &Settings,
+    data_dir: &str,
+    format: &weavon::Text,
+    citeproc_from: &str,
+    mut doc: Pandoc,
+    reader_options: &ReaderOptions,
+    writer_options: &WriterOptions,
+    context: &mut Context,
+) -> Result<Pandoc> {
     for filter in &settings.filters {
         context.report_progress(&match filter {
             Filter::Json(path) | Filter::Lua(path) => {
@@ -158,7 +184,7 @@ pub(super) fn run_filters(
                     crate::filter::run(
                         path,
                         &doc,
-                        std::slice::from_ref(&to_spec.name),
+                        std::slice::from_ref(format),
                         data_dir,
                         reader_options,
                         settings.native.effective_filter_api(),
@@ -169,23 +195,15 @@ pub(super) fn run_filters(
             Filter::Lua(path) => {
                 let options = crate::lua::Options {
                     reader: reader_options,
-                    writer: lua_writer_options.as_ref().unwrap_or(writer_options),
+                    writer: writer_options,
                 };
                 crate::native::run_step(settings.native.guards(path), context, |context| {
-                    crate::lua::run(
-                        path,
-                        &mut doc,
-                        &to_spec.name,
-                        settings,
-                        data_dir,
-                        options,
-                        context,
-                    )
+                    crate::lua::run(path, &mut doc, format, settings, data_dir, options, context)
                 })?;
                 doc
             }
             Filter::Citeproc => {
-                run_citeproc(&mut doc, settings, reader_options, &from_spec.name, context)?;
+                run_citeproc(&mut doc, settings, reader_options, citeproc_from, context)?;
                 doc
             }
         };

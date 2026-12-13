@@ -1,6 +1,9 @@
 //! The command line and the configuration of `weavon build`.
 
 use super::*;
+use crate::native::FilterApiVersion;
+use crate::native::config::Applied;
+use crate::settings::Filter;
 
 /// Options extracted for multi-target project / book builds.
 #[derive(Default)]
@@ -35,6 +38,8 @@ pub(super) struct BookCli {
     pub(super) reference_doc: Option<String>,
     pub(super) css: Vec<String>,
     pub(super) syntax_definitions: Vec<String>,
+    pub(super) filters: Vec<Filter>,
+    pub(super) filter_api: Option<FilterApiVersion>,
     pub(super) toc: Option<bool>,
     pub(super) number_sections: Option<bool>,
     pub(super) positionals: Vec<String>,
@@ -177,6 +182,17 @@ fn scan_long_option(
             cli.syntax_definitions
                 .push(next_val(&weavon_data::concat2("--", name), inline, iter)?);
         }
+        "filter" => cli
+            .filters
+            .push(Filter::Json(next_val("--filter", inline, iter)?)),
+        "lua-filter" => {
+            cli.filters
+                .push(Filter::Lua(next_val("--lua-filter", inline, iter)?));
+        }
+        "filter-api" => {
+            let raw = next_val("--filter-api", inline, iter)?;
+            cli.filter_api = Some(crate::native::parse_filter_api(&raw)?);
+        }
         "toc" | "table-of-contents" => {
             cli.toc = Some(parse_inline_bool(
                 &weavon_data::concat2("--", name),
@@ -261,6 +277,14 @@ fn scan_short_option(
         'c' => {
             cli.css.push(take_short_val("-c", rest, iter)?);
         }
+        'F' => {
+            cli.filters
+                .push(Filter::Json(take_short_val("-F", rest, iter)?));
+        }
+        'L' => {
+            cli.filters
+                .push(Filter::Lua(take_short_val("-L", rest, iter)?));
+        }
         'N' if rest.is_empty() => {
             cli.number_sections = Some(true);
         }
@@ -336,9 +360,7 @@ pub(super) fn resolve_book_pdf_css_paths(config: &mut ResolvedConfig) {
     }
 }
 
-pub(super) fn apply_book_trust_policy(
-    loaded: crate::native::config::Loaded,
-) -> Result<ExtendedConfig> {
+pub(super) fn apply_book_trust_policy(loaded: crate::native::config::Loaded) -> Result<Applied> {
     let name = loaded.name().to_owned();
     let applied = loaded.apply_trust();
     match applied.refusal {
@@ -348,7 +370,7 @@ pub(super) fn apply_book_trust_policy(
         Some(_) if !applied.skipped.is_empty() => Err(crate::opt_err_fmt(format_args!(
             "weavon build: refused to build with skipped settings from {name} (which would produce incomplete output).\nhint: run 'weavon trust' to trust {name} and its scripts, or pass '--config {name}' to trust it for one build"
         ))),
-        _ => Ok(applied.config),
+        _ => Ok(applied),
     }
 }
 
@@ -400,20 +422,15 @@ pub(super) fn check_book_settings(config: &ExtendedConfig) -> Result<()> {
         main_content,
         base_url,
         diagnostics,
-        filter_api,
+        filter_api: _,
         emit_llms_txt,
-        filters,
-        lua_filters,
+        filters: _,
+        lua_filters: _,
     } = base;
     let name = config_path
         .as_deref()
         .and_then(|path| path.rsplit(['/', '\\']).next())
         .unwrap_or("weavon.yaml");
-    if !filters.is_empty() || !lua_filters.is_empty() {
-        return Err(crate::opt_err_fmt(format_args!(
-            "weavon build: a book with 'targets' does not run 'filters' or 'lua-filters' of {name}, so the build stops.\nhint: remove the filters from {name}, or convert the chapters with 'weavon build' without 'targets'"
-        )));
-    }
     let unused: Vec<&str> = [
         ("to", to.is_some()),
         ("standalone", standalone.is_some()),
@@ -429,7 +446,6 @@ pub(super) fn check_book_settings(config: &ExtendedConfig) -> Result<()> {
         ("main-content", main_content.is_some()),
         ("base-url", base_url.is_some()),
         ("diagnostics", diagnostics.is_some()),
-        ("filter-api", filter_api.is_some()),
         ("emit-llms-txt", emit_llms_txt.is_some()),
     ]
     .into_iter()

@@ -17,6 +17,8 @@ Options:
   -f, --from FORMAT        The input format. The default comes from each
                            file extension.
   -t, --to FORMAT          The output format. The default is html.
+  -F, --filter PROGRAM     Run a JSON filter on each file or book target.
+  -L, --lua-filter SCRIPT  Run a Lua filter on each file or book target.
   -j, --jobs N             The number of threads. The default is the number
                            of processors, up to 8.
       --keep-going         Convert the other files after a failure.

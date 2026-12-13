@@ -198,6 +198,19 @@ impl NativeSettings {
     }
 }
 
+/// Parses the value of `--filter-api`.
+///
+/// # Errors
+///
+/// A value other than `1.22` and `1.23` gives [`weavon::Error::Option`].
+pub fn parse_filter_api(value: &str) -> Result<FilterApiVersion> {
+    FilterApiVersion::parse(value).ok_or_else(|| {
+        crate::opt_err_fmt(format_args!(
+            "Unknown --filter-api value '{value}'. The values are 1.22 and 1.23."
+        ))
+    })
+}
+
 /// Runs `step`, with no start guard when `guarded` is `false`.
 pub fn run_step<T>(
     guarded: bool,
@@ -348,13 +361,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                 ))
             })?);
         }
-        "filter-api" => {
-            native.filter_api = Some(FilterApiVersion::parse(&value).ok_or_else(|| {
-                crate::opt_err_fmt(format_args!(
-                    "Unknown --filter-api value '{value}'. The values are 1.22 and 1.23."
-                ))
-            })?);
-        }
+        "filter-api" => native.filter_api = Some(parse_filter_api(&value)?),
         "loss-report" => {
             native.loss_report = Some(match action.value.as_deref() {
                 None => DiagnosticFormat::Human,

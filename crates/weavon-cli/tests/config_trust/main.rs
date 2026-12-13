@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+mod books;
 mod command_line;
 mod programs;
 mod refused;
@@ -468,29 +469,6 @@ fn concurrent_weavon_trust_runs_keep_each_record() {
     for name in &names {
         converts(&work.run(name, &["doc.md"]), "WORD\n");
     }
-}
-
-#[test]
-fn a_book_with_targets_and_filters_stops_with_a_message() {
-    let work = Work::new("book-filters");
-    work.write("p/upper.lua", UPPER);
-    work.write("p/ch1.md", "# One\n\nword\n");
-    work.write(
-        "p/weavon.yaml",
-        "chapters: [ch1.md]\ntargets: [html]\nfilters: [upper.lua]\n",
-    );
-    let stopped = work.run("p", &["build", "--config", "weavon.yaml"]);
-    assert_eq!(stopped.code, 6, "{}", stopped.stderr);
-    says(
-        &stopped,
-        "weavon build: a book with 'targets' does not run 'filters' or 'lua-filters' of weavon.yaml, so the build stops.",
-    );
-    assert!(!work.path("p/dist/index.html").exists());
-
-    work.write("p/weavon.yaml", "chapters: [ch1.md]\ntargets: [html]\n");
-    let built = work.run("p", &["build", "--config", "weavon.yaml"]);
-    assert_eq!(built.code, 0, "{}", built.stderr);
-    assert!(work.path("p/dist/index.html").is_file());
 }
 
 #[cfg(unix)]

@@ -1,6 +1,7 @@
 //! The output paths of a book target and the copies of its assets.
 
 use super::*;
+use crate::subcommands::output_record::Journal;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FileIdentity {
@@ -444,4 +445,35 @@ fn target_output_path(
     };
     let ext = output_extension(&target.format);
     join(output_dir, &weavon_data::concat3(stem, ".", ext))
+}
+
+/// Loads the output record of the book, checks and prunes it for the
+/// planned outputs, and starts the journal of the build.
+pub(super) fn begin_book_record(
+    cli: &BookCli,
+    plans: &[TargetPlan],
+    named_book_outputs: &[PathBuf],
+    input_paths: &[PathBuf],
+    approved_output_root: &Path,
+) -> Result<(OutputRecord, Journal)> {
+    let planned_book_outputs: Vec<PathBuf> = plans
+        .iter()
+        .flat_map(|p| std::iter::once(p.output_path.clone()).chain(p.search_path.clone()))
+        .collect();
+    recover_interrupted_build(approved_output_root);
+    let mut record = OutputRecord::load(approved_output_root);
+    record.check_planned(named_book_outputs, input_paths, cli.force)?;
+
+    if cli.clean {
+        note(
+            "[WARNING] weavon build: '--clean' is deprecated; use '--clean-output' to delete build outputs or '--clean-markup' to clean markup.",
+        );
+    }
+    let clean_output = cli.clean || cli.clean_output;
+    record.prune(&planned_book_outputs, prune_rule(clean_output))?;
+    if clean_output {
+        clean_book_outputs(input_paths, plans)?;
+    }
+    let journal = record.begin(&planned_book_outputs)?;
+    Ok((record, journal))
 }

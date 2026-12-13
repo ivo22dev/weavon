@@ -393,6 +393,27 @@ weavon --print-config --profile pdf
 
 The `compat` key is rejected in `weavon.yaml` because Weavon chooses native or compatibility mode before reading configuration files. Use `--compat` or `WEAVON_COMPAT` instead.
 
+### Filters in a book with `targets`
+
+A book with `targets` runs `filters` and `lua-filters` once for each target, on its own copy of the assembled chapters. The filters run after the citations and the diagrams, and before the writer. `FORMAT` in a Lua filter, and the first argument of a JSON filter, is the format of the target, for example `html` or `epub`. A `pdf` target gives `latex`, as `weavon doc.md -o doc.pdf` does.
+
+```yaml
+chapters: [intro.md, setup.md]
+targets: [html, epub, pdf]
+lua-filters: [lazy.lua]
+```
+
+```lua
+function Image(img)
+  if FORMAT == 'html' then
+    img.attributes['loading'] = 'lazy'
+  end
+  return img
+end
+```
+
+`weavon build --filter PROGRAM` and `weavon build --lua-filter SCRIPT` (`-F` and `-L`) add filters that run after the filters of `weavon.yaml`. `filter-api` in `weavon.yaml` and `--filter-api` set the JSON version that a JSON filter gets.
+
 ### Trust boundary and `weavon trust`
 
 Weavon does not trust a found `weavon.yaml` file until you record your trust with `weavon trust`. Without trust, it applies only the pure data settings of the file. A pure data value cannot do these things:

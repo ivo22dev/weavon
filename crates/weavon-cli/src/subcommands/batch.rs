@@ -23,6 +23,7 @@ mod html_book;
 mod links;
 mod output_plan;
 mod paths;
+mod target_steps;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
@@ -80,9 +81,10 @@ use links::{
     collect_chapter_anchor, copy_referenced_local_assets, normalize_chapter_image_urls,
     rewrite_book_markdown_links,
 };
-use output_plan::{OutputPlanner, clean_book_outputs, plan_target_outputs};
+use output_plan::{OutputPlanner, begin_book_record, plan_target_outputs};
 use paths::validate_book_input_paths;
 pub(super) use paths::{ensure_within_root, resolve_real_path, write_bytes_atomic};
+use target_steps::{BookFilters, expand_target_figures};
 use weavon::shared::is_scheme_url as is_url_like;
 use weavon::shared::{Quotes, escape_html};
 
@@ -268,14 +270,14 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
 }
 
 fn run_project_build(cli: &BookCli, loaded: Option<crate::native::config::Loaded>) -> Result<i32> {
-    let (mut config, trusted) = match loaded {
+    let (mut config, trusted, scripts) = match loaded {
         Some(loaded) => {
             let trusted = loaded.trust.is_trusted();
-            let cfg = apply_book_trust_policy(loaded)?;
-            check_book_settings(&cfg)?;
-            let mut cfg = cfg.base;
+            let applied = apply_book_trust_policy(loaded)?;
+            check_book_settings(&applied.config)?;
+            let mut cfg = applied.config.base;
             resolve_book_pdf_css_paths(&mut cfg);
-            (cfg, trusted)
+            (cfg, trusted, applied.scripts)
         }
         None => {
             if let Some(profile) = &cli.profile {
@@ -283,11 +285,11 @@ fn run_project_build(cli: &BookCli, loaded: Option<crate::native::config::Loaded
                     "--profile {profile} needs a weavon.yaml file."
                 )));
             }
-            (ResolvedConfig::default(), true)
+            (ResolvedConfig::default(), true, None)
         }
     };
     apply_book_cli_overrides(&mut config, cli);
-    run_multi_target_book(cli, config, trusted)
+    run_multi_target_book(cli, config, trusted, scripts)
 }
 
 /// The number of worker threads for `jobs` conversions. Without `--jobs`
@@ -347,7 +349,12 @@ fn run_workers(threads: usize, worker: &(dyn Fn() + Sync)) {
     });
 }
 
-fn run_multi_target_book(cli: &BookCli, config: ResolvedConfig, trusted: bool) -> Result<i32> {
+fn run_multi_target_book(
+    cli: &BookCli,
+    config: ResolvedConfig,
+    trusted: bool,
+    scripts: Option<Arc<crate::native::trust::TrustedScripts>>,
+) -> Result<i32> {
     let started = Instant::now();
     let project_dir = config
         .config_path
@@ -359,6 +366,7 @@ fn run_multi_target_book(cli: &BookCli, config: ResolvedConfig, trusted: bool) -
 
     let chapters = book_chapters(cli, &config)?;
     let targets = resolve_targets(cli, &config)?;
+    let filters = BookFilters::new(&config, cli, scripts, &chapters);
 
     // Enforce canonical path containment on ALL project input/resource paths before any read.
     let input_paths =
@@ -401,25 +409,13 @@ fn run_multi_target_book(cli: &BookCli, config: ResolvedConfig, trusted: bool) -
         &book_dep_hash,
     )?;
 
-    let planned_book_outputs: Vec<PathBuf> = plans
-        .iter()
-        .flat_map(|p| std::iter::once(p.output_path.clone()).chain(p.search_path.clone()))
-        .collect();
-    recover_interrupted_build(&approved_output_root);
-    let mut record = OutputRecord::load(&approved_output_root);
-    record.check_planned(&named_book_outputs, &input_paths, cli.force)?;
-
-    if cli.clean {
-        note(
-            "[WARNING] weavon build: '--clean' is deprecated; use '--clean-output' to delete build outputs or '--clean-markup' to clean markup.",
-        );
-    }
-    let clean_output = cli.clean || cli.clean_output;
-    record.prune(&planned_book_outputs, prune_rule(clean_output))?;
-    if clean_output {
-        clean_book_outputs(&input_paths, &plans)?;
-    }
-    let journal = record.begin(&planned_book_outputs)?;
+    let (mut record, journal) = begin_book_record(
+        cli,
+        &plans,
+        &named_book_outputs,
+        &input_paths,
+        &approved_output_root,
+    )?;
 
     std::fs::create_dir_all(&approved_output_root).map_err(|error| {
         weavon::error::io_error(
@@ -482,6 +478,7 @@ fn run_multi_target_book(cli: &BookCli, config: ResolvedConfig, trusted: bool) -
                 &assembled,
                 book_extensions,
                 &config,
+                &filters,
                 plan,
                 &approved_output_root,
                 &chapters,
@@ -770,12 +767,13 @@ fn is_self_contained_binary_target(format: &str) -> bool {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "target emission takes the assembled document, config, plan, roots, media, and shared caches"
+    reason = "target emission takes the assembled document, config, filters, plan, roots, media, and shared caches"
 )]
 fn emit_book_target(
     assembled: &Pandoc,
     extensions: Extensions,
     config: &ResolvedConfig,
+    filters: &BookFilters,
     plan: &TargetPlan,
     approved_output_root: &Path,
     chapters: &[String],
@@ -812,26 +810,15 @@ fn emit_book_target(
         assets::rebase_asset_urls(&mut doc, approved_output_root, parent, emitted_asset_urls);
     }
 
-    if let Some(diag_out) = DiagramOutput::for_writer(format) {
-        if extensions.contains(Extension::XDiagrams) {
-            let diag_opts = DiagramOptions {
-                output: diag_out,
-                ..DiagramOptions::default()
-            };
-            expand_diagrams_with_cache(&mut doc, &diag_opts, persistent_cache, &mut ctx)?;
-        }
-        if extensions.contains(Extension::XCharts) {
-            let root_str = canonical_project_root.to_string_lossy().into_owned();
-            let chart_opts = ChartOptions {
-                output: diag_out,
-                base_dir: Some(root_str.clone()),
-                root: Some(root_str),
-                allow_outside_root: false,
-                ..ChartOptions::default()
-            };
-            expand_charts(&mut doc, &chart_opts, &mut ctx)?;
-        }
-    }
+    expand_target_figures(
+        &mut doc,
+        format,
+        extensions,
+        canonical_project_root,
+        persistent_cache,
+        &mut ctx,
+    )?;
+    let mut doc = filters.run(doc, target, out_path, extensions, &mut ctx)?;
 
     if let Some(parent) = out_path.parent()
         && !parent.as_os_str().is_empty()
