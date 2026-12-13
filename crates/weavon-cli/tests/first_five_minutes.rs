@@ -1313,6 +1313,7 @@ fn build_refuses_two_sources_with_one_output_path_before_it_writes() {
     assert!(!work.0.join("dist/x.html").exists());
 }
 
+#[cfg(debug_assertions)]
 #[test]
 fn build_records_the_files_of_an_interrupted_build_on_the_next_run() {
     let work = Work::new("interrupted");
@@ -1424,6 +1425,7 @@ fn forced_build_replaces_a_hard_linked_output_and_keeps_the_other_name() {
     assert!(read(&work, "out/a.html").contains("<h1"));
 }
 
+#[cfg(debug_assertions)]
 #[test]
 fn build_refuses_a_file_changed_after_an_interrupted_build() {
     let work = Work::new("interrupted-edit");
@@ -1449,6 +1451,7 @@ fn build_refuses_a_file_changed_after_an_interrupted_build() {
     assert_eq!(read(&work, "dist/a.html").matches("mine").count(), 1);
 }
 
+#[cfg(debug_assertions)]
 #[test]
 fn build_refuses_an_output_whose_hash_line_was_not_written() {
     let work = Work::new("interrupted-before-line");
@@ -1475,6 +1478,46 @@ fn build_refuses_an_output_whose_hash_line_was_not_written() {
     }
 
     // The user decides: --force replaces the file, and later builds need no --force.
+    assert_eq!(build_docs(&work, &["--force"]).code, 0);
+    assert!(!work.0.join("dist/.weavon-generated.pending").exists());
+    assert_eq!(build_docs(&work, &[]).code, 0);
+}
+
+#[test]
+fn build_takes_over_the_pending_file_of_a_first_build_that_stopped_before_its_last_hash_line() {
+    let work = Work::new("pending-file");
+    for name in ["a", "b", "c"] {
+        work.write(&format!("docs/{name}.md"), &format!("# {name}\n"));
+    }
+    assert_eq!(build_docs(&work, &[]).code, 0);
+    let hash_lines_of_a_and_b: String = read(&work, "dist/.weavon-generated")
+        .lines()
+        .filter(|line| !line.contains("\tc.html\t"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::remove_file(work.0.join("dist/.weavon-generated")).unwrap();
+    work.write(
+        "dist/.weavon-generated.pending",
+        &format!("a.html\nb.html\nc.html\n{hash_lines_of_a_and_b}"),
+    );
+    let edited = format!("{}<!-- mine -->\n", read(&work, "dist/b.html"));
+    work.write("dist/b.html", &edited);
+
+    let next = build_docs(&work, &[]);
+    assert_eq!(next.code, 6, "{}", next.stderr);
+    for expected in [
+        "recorded 1 file in",
+        "b.html': the file changed after Weavon wrote it",
+        "c.html': a build stopped while it wrote this file",
+    ] {
+        assert!(
+            next.stderr.contains(expected),
+            "{expected}: {}",
+            next.stderr
+        );
+    }
+    assert_eq!(read(&work, "dist/b.html"), edited);
+
     assert_eq!(build_docs(&work, &["--force"]).code, 0);
     assert!(!work.0.join("dist/.weavon-generated.pending").exists());
     assert_eq!(build_docs(&work, &[]).code, 0);

@@ -44,6 +44,7 @@ pkgs.rustPlatform.buildRustPackage {
   cargoLock.lockFile = root + "/Cargo.lock";
   # The commands of the c-abi-build and rust-tests checks of scripts/gate.py,
   # offline. The C ABI test links the static library that the build writes.
+  # A Nixpkgs package of weavon-cli runs its tests in release mode.
   buildPhase = ''
     runHook preBuild
     cargo build --frozen --package weavon-c
@@ -52,11 +53,13 @@ pkgs.rustPlatform.buildRustPackage {
   checkPhase = ''
     runHook preCheck
     cargo test --frozen --workspace --no-fail-fast
+    cargo test --frozen --release --package weavon-cli --no-fail-fast
     runHook postCheck
   '';
   # The bash of stdenv has no programmable completion, which the completion
-  # test needs. rustc links WebAssembly with the lld of its own LLVM.
-  nativeCheckInputs = harnessTools ++ [
+  # test needs. rustc links WebAssembly with the lld of its own LLVM. A
+  # Nixpkgs package build has no procps, so the tests get none.
+  nativeCheckInputs = lib.remove pkgs.procps harnessTools ++ [
     pkgs.bashInteractive
     pkgs.curl
     pkgs.git

@@ -14,6 +14,8 @@ use std::process::{Command, Output, Stdio};
 use weavon::memory::MEMORY_EXIT_CODE;
 
 mod eol;
+#[cfg(unix)]
+mod process;
 
 const HEAP_MESSAGE: &str = "weavon: Heap exhausted;\nweavon: Current maximum heap size is 33554432 bytes (32 MB).\nweavon: Use `+RTS -M<size>' to increase it.\n";
 
@@ -127,13 +129,6 @@ fn the_child_ends_with_its_parent() {
 
     const POLL: Duration = Duration::from_millis(20);
 
-    let running = |pid: &str| {
-        Command::new("kill")
-            .args(["-0", pid])
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-    };
     let mut parent = Command::new(env!("CARGO_BIN_EXE_weavon"))
         .args(["--max-memory=256", "-f", "markdown", "-t", "html"])
         .env_remove("WEAVON_COMPAT")
@@ -144,22 +139,17 @@ fn the_child_ends_with_its_parent() {
         .unwrap();
     let child = (0..500)
         .find_map(|_| {
-            let found = Command::new("pgrep")
-                .args(["-P", &parent.id().to_string()])
-                .output()
-                .unwrap();
-            let text = String::from_utf8_lossy(&found.stdout).trim().to_owned();
-            if text.is_empty() {
+            let found = process::children(parent.id()).first().copied();
+            if found.is_none() {
                 std::thread::sleep(POLL);
-                return None;
             }
-            Some(text)
+            found
         })
         .unwrap_or_else(|| panic!("no child"));
     parent.kill().unwrap();
     parent.wait().unwrap();
     let ended = (0..250).any(|_| {
-        let ended = !running(&child);
+        let ended = process::ended(child);
         if !ended {
             std::thread::sleep(POLL);
         }

@@ -18,6 +18,9 @@ use std::process::{Child, ChildStderr, Command, Stdio};
 use weavon_server::worker::Isolation;
 use weavon_server::{CompatMode, ServerConfig, bind_server};
 
+#[cfg(unix)]
+mod process;
+
 const MEMORY_ERROR: &str = "The conversion needs more than 32 MiB of memory.";
 
 struct Server(Child, BufReader<ChildStderr>);
@@ -239,16 +242,7 @@ fn text_that_a_filter_writes_to_standard_output_does_not_reach_a_client() {
 
 #[cfg(unix)]
 fn workers(server: &Server) -> Vec<u32> {
-    let output = Command::new("pgrep")
-        .args(["-P", &server.0.id().to_string()])
-        .output()
-        .unwrap();
-    let mut pids: Vec<u32> = String::from_utf8_lossy(&output.stdout)
-        .split_whitespace()
-        .filter_map(|pid| pid.parse().ok())
-        .collect();
-    pids.sort_unstable();
-    pids
+    process::children(server.0.id())
 }
 
 #[cfg(unix)]
@@ -262,19 +256,6 @@ fn replaced_workers(server: &Server, before: &[u32]) -> Vec<u32> {
     assert_eq!(after.len(), 4, "{after:?}");
     assert_ne!(after, before, "no worker was replaced");
     after
-}
-
-#[cfg(unix)]
-fn resident_mib(pid: u32) -> u64 {
-    let output = Command::new("ps")
-        .args(["-o", "rss=", "-p", &pid.to_string()])
-        .output()
-        .unwrap();
-    let kib: u64 = String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .parse()
-        .unwrap();
-    kib >> 10
 }
 
 #[cfg(unix)]
@@ -321,7 +302,7 @@ fn a_worker_is_replaced_after_a_memory_stop_and_after_a_large_conversion() {
     );
     assert_eq!(status, 200, "{}", &body[..body.len().min(200)]);
     for pid in replaced_workers(&server, &before) {
-        let mib = resident_mib(pid);
+        let mib = process::resident_mib(pid);
         assert!(mib < 64, "the worker {pid} uses {mib} MiB");
     }
 }
@@ -374,12 +355,7 @@ fn a_request_larger_than_the_memory_limit_keeps_each_worker() {
 fn wait_for_end(pid: u32) {
     let started = std::time::Instant::now();
     while started.elapsed().as_secs() < 10 {
-        let output = Command::new("ps")
-            .args(["-o", "stat=", "-p", &pid.to_string()])
-            .output()
-            .unwrap();
-        let state = String::from_utf8_lossy(&output.stdout);
-        if state.trim().is_empty() || state.trim_start().starts_with('Z') {
+        if process::ended(pid) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -421,8 +397,8 @@ fn a_server_whose_program_moved_reports_its_workers() {
     let moved = dir.join("weavon-moved");
     std::fs::rename(&program, &moved).unwrap();
     for pid in &before {
-        let killed = Command::new("kill").args(["-9", &pid.to_string()]).status();
-        assert!(killed.unwrap().success());
+        let pid = nix::unistd::Pid::from_raw(i32::try_from(*pid).unwrap());
+        nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL).unwrap();
     }
     for pid in &before {
         wait_for_end(*pid);

@@ -453,20 +453,18 @@ fn the_human_loss_report_shows_a_format_name_with_no_control_character() {
 
 #[cfg(all(unix, feature = "lua"))]
 fn stderr_on_a_terminal(dir: &std::path::Path, args: &[&str]) -> Vec<u8> {
-    const RUNNER: &str = "import os, pty, subprocess, sys
+    // The runner keeps the terminal open until Weavon ends, because macOS
+    // drops the unread output of a terminal at its last close.
+    const RUNNER: &str = "import os, pty, select, subprocess, sys
 master, slave = pty.openpty()
 p = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=slave)
-os.close(slave)
 out = b''
 while True:
-    try:
-        chunk = os.read(master, 4096)
-    except OSError:
+    ended = p.poll() is not None
+    while select.select([master], [], [], 0 if ended else 0.05)[0]:
+        out += os.read(master, 4096)
+    if ended:
         break
-    if not chunk:
-        break
-    out += chunk
-p.wait()
 sys.stdout.buffer.write(out)
 ";
     let output = Command::new("python3")
