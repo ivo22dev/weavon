@@ -12,6 +12,7 @@ rustfmt then formats each file.
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 ORACLE = os.environ["WEAVON_ORACLE_PANDOC"]
@@ -42,6 +43,26 @@ def Cite(suffix):
                                  "citationHash": 0}], []]}
 def OL(start, style, delim, items):
     return {"t": "OrderedList", "c": [[start, {"t": style}, {"t": delim}], items]}
+def md(text):
+    result = subprocess.run([ORACLE, "-f", "markdown", "-t", "json"], input=text,
+                            capture_output=True, text=True, check=True, timeout=60)
+    return json.loads(result.stdout)["blocks"]
+
+DATA_URI = "data:image/png;base64,iVBORw0KGgo="
+DATA_URI_CASES = [
+    ("alone", f"![]({DATA_URI})", []),
+    ("in_text", f"before ![]({DATA_URI}) after", []),
+    ("figure", f"![caption]({DATA_URI})", []),
+    ("width", f"![]({DATA_URI}){{width=50%}}", []),
+    ("uppercase_scheme", "![](DATA:image/png;base64,iVBORw0KGgo=)", []),
+    ("svg", "![](data:image/svg+xml,%3Csvg%3E%3C/svg%3E)", []),
+    ("in_link", f"[![]({DATA_URI})](https://example.com)", []),
+    ("reference", f"![x][i]\n\n[i]: <{DATA_URI}>", []),
+    ("next_to_file_image", f"![a]({DATA_URI}) and ![b](img/a.png)", []),
+    ("code_description", f"# F\n\na ![`x`]({DATA_URI}) b", []),
+    ("standalone", f"![]({DATA_URI})", ["--template=graphics"]),
+    ("standalone_next_to_file_image", f"![a]({DATA_URI}) and ![b](img/a.png)", ["--template=graphics"]),
+]
 
 CASES = {
     "blocks_and_inlines": [
@@ -256,6 +277,10 @@ CASES = {
             {"t": "Note", "c": [Pa({"t": "Cite", "c": [[], [Lk("#ref-q", S("n"))]]})]})], "latex", []),
         ("citeproc_links_inside_citations_in_beamer", [Pa({"t": "Cite", "c": [[], [Lk("#ref-a", S("w")), Lk("#x", S("v"))]]})], "beamer", []),
     ],
+    "data_uri_images": [
+        (f"data_uri_{name}_{fmt}", md(text), fmt, flags)
+        for name, text, flags in DATA_URI_CASES for fmt in ("latex", "beamer")
+    ],
 }
 
 def nested_lists():
@@ -275,7 +300,10 @@ FLAGS = {
     "--top-level-division=chapter": "options.top_level_division = TopLevelDivision::TopLevelChapter;",
     "--natbib": "options.cite_method = CiteMethod::Natbib;",
     "--biblatex": "options.cite_method = CiteMethod::Biblatex;",
+    "--template=graphics": "options.template = Template::compile(\"t\", GRAPHICS_TEMPLATE, 16, &mut |_| Err::<String, ()>(())).ok();",
 }
+
+GRAPHICS_TEMPLATE = "$graphics$\n$body$"
 
 TESTS = Path(__file__).resolve().parent.parent / "tests"
 
@@ -290,6 +318,9 @@ use weavon_ast::json::from_json;
 use weavon_core::{
     CaptionPosition, CiteMethod, Context, FormatSpec, TopLevelDivision, WriterOptions,
 };
+use weavon_templates::Template;
+
+const GRAPHICS_TEMPLATE: &str = "$graphics$\\n$body$";
 
 fn render(input: &str, format: &str, set: impl FnOnce(&mut WriterOptions)) -> String {
     let doc = from_json(input).unwrap();
@@ -315,8 +346,12 @@ def test(name, blocks, fmt, flags):
     if blocks is None:
         blocks = nested_lists()
     doc = json.dumps({"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": blocks})
-    result = subprocess.run([ORACLE, "-f", "json", "-t", fmt, *flags], input=doc,
-                            capture_output=True, text=True, check=True, timeout=60)
+    with tempfile.NamedTemporaryFile("w", suffix=".tex") as template:
+        template.write(GRAPHICS_TEMPLATE)
+        template.flush()
+        args = [f"--template={template.name}" if flag == "--template=graphics" else flag for flag in flags]
+        result = subprocess.run([ORACLE, "-f", "json", "-t", fmt, *args], input=doc,
+                                capture_output=True, text=True, check=True, timeout=60)
     expected = result.stdout[:-1] if result.stdout.endswith("\n") else result.stdout
     setter = " ".join(FLAGS[flag] for flag in flags)
     return (f"\n#[test]\nfn {name}() {{\n"

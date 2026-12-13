@@ -9,6 +9,9 @@ use weavon_ast::json::from_json;
 use weavon_core::{
     CaptionPosition, CiteMethod, Context, FormatSpec, TopLevelDivision, WriterOptions,
 };
+use weavon_templates::Template;
+
+const GRAPHICS_TEMPLATE: &str = "$graphics$\n$body$";
 
 fn render(input: &str, format: &str, set: impl FnOnce(&mut WriterOptions)) -> String {
     let doc = from_json(input).unwrap();
@@ -35,5 +38,7 @@ mod beamer;
 mod bibliography;
 #[path = "regressions/blocks_and_inlines.rs"]
 mod blocks_and_inlines;
+#[path = "regressions/data_uri_images.rs"]
+mod data_uri_images;
 #[path = "regressions/tables.rs"]
 mod tables;

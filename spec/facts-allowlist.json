@@ -2113,6 +2113,12 @@
       "reason": "source code, header, or tool constant, limit, or example"
     },
     {
+      "path": "crates/weavon-latex/tools/regressions.py",
+      "text": "    (\"width\", f\"![]({DATA_URI}){{width=50%}}\", []),",
+      "class": "not-a-fact",
+      "reason": "image width in a test input"
+    },
+    {
       "path": "crates/weavon-layout/src/render/flatten.rs",
       "text": "// The boxes keep an item at 32 bytes; the layout engine moves many items.",
       "class": "not-a-fact",
