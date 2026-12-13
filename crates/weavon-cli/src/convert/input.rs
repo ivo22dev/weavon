@@ -3,8 +3,8 @@ use std::io::Read;
 use weavon::ast::walk::{VisitorMut, walk_mut};
 use weavon::ast::{Attr, Block, Inline, Pandoc};
 use weavon::{
-    Context, Error, FormatId, FormatSpec, LogMessage, Reader, ReaderOptions, Result, Source,
-    Sources, Text, formats,
+    Context, Error, Extension, FormatId, FormatSpec, LogMessage, Reader, ReaderOptions, Result,
+    Source, Sources, Text, formats,
 };
 
 use super::format_from_extension;
@@ -423,6 +423,10 @@ pub(super) fn reader_options(
 ) -> ReaderOptions {
     let mut options = ReaderOptions::default();
     options.extensions = extensions;
+    // With `--toc`, the `pandoc` command turns on `auto_identifiers`. `pandoc-server` does not.
+    if settings.toc {
+        options.extensions.enable(Extension::AutoIdentifiers);
+    }
     options.native_features = settings.native.mode.is_native();
     options.preserve_yaml_types = options.native_features && settings.native.preserve_yaml_types;
     options.standalone = standalone;

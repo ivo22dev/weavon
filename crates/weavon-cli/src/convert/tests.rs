@@ -52,6 +52,35 @@ fn the_native_line_ending_follows_the_platform() {
 }
 
 #[test]
+fn toc_gives_headings_automatic_identifiers() {
+    for (from, toc, id) in [
+        ("markdown-auto_identifiers", true, "top"),
+        ("markdown_strict", true, "top"),
+        ("markdown_phpextra", true, "top"),
+        (
+            "markdown-auto_identifiers+gfm_auto_identifiers",
+            true,
+            "top",
+        ),
+        ("markdown-auto_identifiers", false, ""),
+        ("commonmark", true, ""),
+        ("gfm-gfm_auto_identifiers", true, ""),
+        ("gfm", true, "top"),
+    ] {
+        let (result, _) = convert_files(&[("in.md", "# Top\n")], &["in.md"], |s| {
+            s.from = Some(from.into());
+            s.to = Some("native".into());
+            s.toc = toc;
+        });
+        assert_eq!(
+            result.unwrap(),
+            format!("[ Header 1 ( \"{id}\" , [] , [] ) [ Str \"Top\" ] ]\n"),
+            "-f {from}, toc {toc}"
+        );
+    }
+}
+
+#[test]
 fn direct_ms_recognizes_an_empty_pdf_engine_variable() {
     let (result, _) = convert_files(&[("in.md", "[x](u)")], &["in.md"], |s| {
         s.from = Some("markdown".into());
