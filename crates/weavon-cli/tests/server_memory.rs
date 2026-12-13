@@ -284,13 +284,13 @@ impl Stopped {
 #[cfg(unix)]
 fn wait_for_stop(pid: u32) {
     let started = std::time::Instant::now();
-    while !process::stopped(pid) {
-        assert!(
-            started.elapsed().as_secs() < 10,
-            "the process {pid} did not stop"
-        );
+    while started.elapsed().as_secs() < 10 {
+        if process::stopped(pid) {
+            return;
+        }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    panic!("the process {pid} did not stop");
 }
 
 #[cfg(unix)]
