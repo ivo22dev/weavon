@@ -619,11 +619,6 @@ function native.system_functions(system_call)
     if not results[1] then error(pandoc_error(tostring(results[2])), 0) end
     return unpack(results, 2, results.n)
   end
-  function system.with_working_directory(...)
-    local old = enter_directory(...)
-    local directory, callback = ...
-    return finally(function() set_directory(old) end, callback, directory)
-  end
   -- Pandoc changes the environment of its process; Weavon keeps the
   -- replacement in Rust (`os.rs`). While it is active, `os.getenv` reads it,
   -- and `io.popen` and `os.execute` give it to the shell.
@@ -710,6 +705,40 @@ function native.system_functions(system_call)
       leave_environment()
       os.getenv, io.popen, os.execute = outer_getenv, outer_popen, outer_execute
     end, callback)
+  end
+  local is_relative, join = pandoc.path.is_relative, pandoc.path.join
+  local function rebase_library_on(own)
+    local saved = pack(io.open, io.lines, io.input, io.output, os.remove, os.rename,
+      dofile, loadfile, io.popen, os.execute)
+    local open, lines, input, output, remove, rename, run_file, load_file = unpack(saved, 1, 8)
+    local function at(path)
+      if type(path) == 'string' and path ~= '' and is_relative(path) then
+        return join({ own, path })
+      end
+      return path
+    end
+    io.open = function(path, ...) return open(at(path), ...) end
+    io.lines = function(path, ...) return lines(at(path), ...) end
+    io.input = function(file, ...) return input(at(file), ...) end
+    io.output = function(file, ...) return output(at(file), ...) end
+    os.remove = function(path, ...) return remove(at(path), ...) end
+    os.rename = function(from, to, ...) return rename(at(from), at(to), ...) end
+    dofile = function(path, ...) return run_file(at(path), ...) end
+    loadfile = function(path, ...) return load_file(at(path), ...) end
+    io.popen, os.execute = replaced_popen, replaced_execute
+    return function()
+      io.open, io.lines, io.input, io.output, os.remove, os.rename,
+        dofile, loadfile, io.popen, os.execute = unpack(saved, 1, saved.n)
+    end
+  end
+  function system.with_working_directory(...)
+    local old, own = enter_directory(...)
+    local directory, callback = ...
+    local leave_library = own and rebase_library_on(own)
+    return finally(function()
+      if leave_library then leave_library() end
+      set_directory(old)
+    end, callback, directory)
   end
   function system.with_temporary_directory(...)
     local directory = make_temporary(...)

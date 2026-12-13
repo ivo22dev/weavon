@@ -1234,3 +1234,29 @@ fn the_sandbox_host_gives_the_processor_time_of_the_native_host() {
     assert_eq!(sandbox.is_ok(), native.is_ok());
     assert!(sandbox.is_err() || sandbox.is_ok_and(|time| time > std::time::Duration::ZERO));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_sandbox_host_keeps_its_filter_environment_to_itself() {
+    use weavon::Host;
+    const NAME: &str = "WEAVON_SANDBOX_HOST_ENVIRONMENT_TEST";
+    let mut first = SandboxHost::new(&Settings::default(), &[], "/u");
+    let mut second = SandboxHost::new(&Settings::default(), &[], "/u");
+    first.set_environment_variable(NAME, Some("first")).unwrap();
+    first
+        .set_environment_variable("PANDOC_VERSION", Some("first"))
+        .unwrap();
+    let echo = |host: &mut SandboxHost| {
+        let script = format!("printf %s \"${NAME}\"");
+        host.run_process("/bin/sh", &["-c".into(), script.into()], b"")
+            .unwrap()
+            .stdout
+    };
+    assert_eq!(echo(&mut first), b"first");
+    assert_eq!(echo(&mut second), b"");
+    assert_eq!(
+        first.environment_variable("PANDOC_VERSION").as_deref(),
+        Some("first")
+    );
+    assert_eq!(weavon::NativeHost.environment_variable(NAME), None);
+}

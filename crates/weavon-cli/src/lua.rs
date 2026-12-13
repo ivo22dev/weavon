@@ -89,7 +89,7 @@ fn environment(
     environment.json_filter = Some(|context, doc, path, args, environment| {
         let data_dir = context.state.user_data_dir.clone().unwrap_or_default();
         let saved = (environment.sandbox && environment.mode == weavon_lua::Mode::Full)
-            .then(|| context.replace_host(Box::new(NativeHost)));
+            .then(|| context.replace_host(Box::new(weavon::ScopedNativeHost::new())));
         let result = crate::filter::run(
             path,
             doc,
@@ -105,6 +105,7 @@ fn environment(
         result
     });
     environment.sandbox = settings.sandbox;
+    environment.context_system_host = !settings.sandbox;
     let native_sandbox = settings.native.mode.is_native() && settings.sandbox;
     if native_sandbox {
         environment.mode = weavon_lua::Mode::Sandboxed;

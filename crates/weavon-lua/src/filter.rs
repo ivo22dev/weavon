@@ -94,6 +94,11 @@ pub struct FilterEnvironment {
     pub references: Option<References>,
     /// The conversion uses a restricted host for `--sandbox`.
     pub sandbox: bool,
+    /// The system functions of full mode use the host of the conversion,
+    /// so each conversion of a parallel build keeps its own working
+    /// directory. When it is off, they use `NativeHost`, as Pandoc permits
+    /// them also with `--sandbox` (row I-CONTRACTS-03).
+    pub context_system_host: bool,
     /// The guard of the code loaders of a state with the full libraries:
     /// `require`, `dofile`, `loadfile` and `package.loadlib` ask it before
     /// they load a file.
@@ -154,6 +159,7 @@ impl FilterEnvironment {
             json_filter: None,
             references: None,
             sandbox: false,
+            context_system_host: false,
             loader_guard: None,
             init: None,
         }
@@ -544,21 +550,20 @@ fn run_scoped_op(
                 Some((Value::String(name), rest)) => (name.text(), rest),
                 _ => (weavon_ast::Text::default(), &arguments[..0]),
             };
-            let guard = context
-                .try_borrow()
-                .map_err(|_| PeekError::throw(BUSY.into()))?
-                .start_guard();
+            let mut context = context
+                .try_borrow_mut()
+                .map_err(|_| PeekError::throw(BUSY.into()))?;
+            let guard = context.start_guard();
             let mut os = os
                 .try_borrow_mut()
                 .map_err(|_| PeekError::throw(BUSY.into()))?;
-            system::call(
-                &cx,
-                &mut weavon_core::NativeHost,
-                &mut os,
-                guard.as_deref(),
-                &name,
-                rest,
-            )
+            let mut native = weavon_core::NativeHost;
+            let host: &mut dyn weavon_core::Host = if environment.context_system_host {
+                context.host()
+            } else {
+                &mut native
+            };
+            system::call(&cx, host, &mut os, guard.as_deref(), &name, rest)
         })(),
         ScopedOp::Warn | ScopedOp::Print | ScopedOp::Vfs => Ok(Vec::new()),
     };

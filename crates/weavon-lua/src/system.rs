@@ -2,9 +2,7 @@
 //! `pandoc.pipe` that use the host: files, directories, the environment and
 //! processes.
 //!
-//! Only full mode has them (ADR 11). They use a host of their own, not the
-//! host of the conversion, because Pandoc permits each of them also with
-//! `--sandbox` (row I-CONTRACTS-03). The texts of the errors are the texts
+//! Only full mode has them (ADR 11). The texts of the errors are the texts
 //! of GHC (oracle matrix `tests/replay/system.txt`).
 
 use std::io;
@@ -34,6 +32,7 @@ pub(crate) fn call(
         name: haskell_name(name),
         arguments,
     };
+    os.set_host_directory(scoped_working_directory(host));
     match name {
         "read_file" => {
             let file = call.text(0, "filepath")?;
@@ -66,9 +65,9 @@ pub(crate) fn call(
                 .map_err(|e| ghc_error(Some(&file), "removeLink", &e, false))?;
             Ok(Vec::new())
         }
-        "remove_directory" => remove_directory(&call, host),
+        "remove_directory" => remove_directory(&call, host, os),
         "rename" => rename(&call, host),
-        "copy" => copy(&call),
+        "copy" => copy(&call, os),
         "times" => {
             let file = call.text(0, "filepath")?;
             check_nul_posix(&file, Some("getModificationTime"))?;
@@ -121,7 +120,11 @@ pub(crate) fn call(
                 .map_err(|e| ghc_error(None, "getCurrentDirectory", &e, false))?;
             host.set_working_directory(&directory)
                 .map_err(|e| ghc_error(Some(&directory), "changeWorkingDirectory", &e, false))?;
-            text(lua, &old)
+            let own = match scoped_working_directory(host) {
+                Some(directory) => push::text(lua, &directory)?,
+                None => Value::Nil,
+            };
+            Ok(vec![push::text(lua, &old)?, own])
         }
         "with_environment" => {
             let wanted = call.required(0, "environment", |v| string_pairs(cx, v))?;
@@ -137,10 +140,10 @@ pub(crate) fn call(
         "remove_tree" => {
             // Pandoc ignores an error of the removal of a temporary directory.
             let directory = call.text(0, "directory")?;
-            let _ = remove_dir_tree(std::path::Path::new(directory.as_str()));
+            let _ = remove_dir_tree(std::path::Path::new(&os.resolve(&directory)));
             Ok(Vec::new())
         }
-        "exists" => exists(&call, host),
+        "exists" => exists(&call, host, os),
         "command" | "pipe" => {
             let program = call.text(0, "command")?;
             let arguments = call.required(1, "args", |v| {
@@ -224,12 +227,13 @@ fn list_directory(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
     Ok(vec![Value::Table(push::seq(lua, values)?)])
 }
 
-fn remove_directory(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
+fn remove_directory(call: &Call, host: &mut dyn Host, os: &Os) -> Peek<Vec<Value>> {
     let directory = call.text(0, "dirname")?;
     let recursive = truthy(call, 1);
     if recursive {
         check_nul_posix(&directory, Some("removeDirectoryRecursive"))?;
-        let meta = std::fs::symlink_metadata(directory.as_str()).map_err(|e| {
+        let path = os.resolve(&directory);
+        let meta = std::fs::symlink_metadata(&path).map_err(|e| {
             ghc_error(
                 Some(&directory),
                 "removeDirectoryRecursive:getSymbolicLinkStatus",
@@ -242,7 +246,7 @@ fn remove_directory(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
                 "{directory}: removeDirectoryRecursive: inappropriate type (not a directory)"
             )));
         }
-        remove_dir_tree(std::path::Path::new(directory.as_str()))
+        remove_dir_tree(std::path::Path::new(&path))
             .map_err(|e| ghc_error(Some(&directory), "removeDirectoryRecursive", &e, false))?;
     } else {
         check_nul_posix(&directory, None)?;
@@ -305,7 +309,7 @@ fn rename(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
     Ok(Vec::new())
 }
 
-fn copy(call: &Call) -> Peek<Vec<Value>> {
+fn copy(call: &Call, os: &Os) -> Peek<Vec<Value>> {
     let source = call.text(0, "source")?;
     let target = call.text(1, "target")?;
     check_nul_posix(
@@ -316,7 +320,7 @@ fn copy(call: &Call) -> Peek<Vec<Value>> {
         &target,
         Some("copyFile:atomicCopyFileContents:withReplacementFile:renameFile:renamePath"),
     )?;
-    os::copy_file(&source, &target).map_err(|failure| {
+    os::copy_file(&os.resolve(&source), &os.resolve(&target)).map_err(|failure| {
         ghc_error(
             failure.path.as_deref(),
             &failure.operation,
@@ -400,7 +404,7 @@ fn with_temporary_directory(call: &Call, host: &mut dyn Host, os: &mut Os) -> Pe
     text(lua, &directory)
 }
 
-fn exists(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
+fn exists(call: &Call, host: &mut dyn Host, os: &Os) -> Peek<Vec<Value>> {
     let cx = call.cx;
     let file = call.text(0, "path")?;
     let kind = call.optional(1, "type", |v| cx.text(v))?;
@@ -411,7 +415,8 @@ fn exists(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
         Some("file") => found(true) == PathKind::File,
         Some("symlink") => {
             check_nul_posix(&file, Some("pathIsSymbolicLink"))?;
-            let meta = std::fs::symlink_metadata(file.as_str()).map_err(|e| {
+            let path = os.resolve(&file);
+            let meta = std::fs::symlink_metadata(&path).map_err(|e| {
                 ghc_error(
                     Some(&file),
                     "pathIsSymbolicLink:getSymbolicLinkStatus",
@@ -419,7 +424,7 @@ fn exists(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
                     false,
                 )
             })?;
-            meta.file_type().is_symlink() && std::fs::metadata(file.as_str()).is_ok()
+            meta.file_type().is_symlink() && std::fs::metadata(&path).is_ok()
         }
         Some(other) => {
             return Err(PeekError::throw(format!(
@@ -429,6 +434,12 @@ fn exists(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
         }
     };
     Ok(vec![Value::Boolean(exists)])
+}
+
+fn scoped_working_directory(host: &mut dyn Host) -> Option<String> {
+    let own = host.working_directory().ok()?;
+    let process = weavon_core::NativeHost.working_directory().ok()?;
+    (own != process).then(|| own.to_string())
 }
 
 fn text(lua: &Lua, value: &str) -> Peek<Vec<Value>> {

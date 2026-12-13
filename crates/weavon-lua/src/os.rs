@@ -50,6 +50,7 @@ pub(crate) struct Os {
     replaced: Option<Variables>,
     /// The environments to restore, the innermost last.
     saved: Vec<Option<Variables>>,
+    host_directory: Option<String>,
 }
 
 /// Where the standard error of a child process goes.
@@ -83,6 +84,17 @@ pub(crate) struct CopyFailure {
 }
 
 impl Os {
+    pub(crate) fn set_host_directory(&mut self, directory: Option<String>) {
+        self.host_directory = directory;
+    }
+
+    pub(crate) fn resolve(&self, path: &str) -> String {
+        match &self.host_directory {
+            Some(directory) => resolve_in(directory, path),
+            None => path.to_owned(),
+        }
+    }
+
     /// Each variable with its value. Each byte of a name or a value that is
     /// not part of valid UTF-8 gives one U+FFFD, as in Pandoc.
     pub(crate) fn variables(&self) -> Vec<(String, String)> {
@@ -134,13 +146,20 @@ impl Os {
     /// Windows the prelude runs the command with [`Os::run_shell`], which
     /// gives the environment to the process and not to the command text.
     pub(crate) fn shell_command(&self, command: &str) -> Option<String> {
-        let Some(variables) = &self.replaced else {
+        if self.replaced.is_none() && self.host_directory.is_none() {
             return Some(command.to_string());
-        };
+        }
         if cfg!(windows) || emulated_shell() {
             return None;
         }
-        Some(posix_command(&env_program(), variables, command))
+        let command = match &self.replaced {
+            Some(variables) => posix_command(&env_program(), variables, command),
+            None => command.to_string(),
+        };
+        Some(match &self.host_directory {
+            Some(directory) => format!("cd {} && {command}", shell_quote(directory)),
+            None => command,
+        })
     }
 
     /// Runs `command` with the shell of the system (`cmd.exe /c` on
@@ -156,6 +175,9 @@ impl Os {
         capture: bool,
     ) -> io::Result<ProcessOutput> {
         let mut process = shell_process(command);
+        if let Some(directory) = &self.host_directory {
+            process.current_dir(directory);
+        }
         if let Some(variables) = &self.replaced {
             process
                 .env_clear()
@@ -188,6 +210,10 @@ impl Os {
         errors: ErrorStream,
     ) -> io::Result<ProcessOutput> {
         let variables = options.environment.as_ref().or(self.replaced.as_ref());
+        let cwd = match &options.cwd {
+            Some(directory) => Some(self.resolve(directory)),
+            None => self.host_directory.clone(),
+        };
         let file = match guard {
             Some(guard) => {
                 let path = variables.map(|variables| {
@@ -202,7 +228,7 @@ impl Os {
                     program,
                     arguments: &arguments,
                     input,
-                    working_directory: options.cwd.as_deref(),
+                    working_directory: cwd.as_deref(),
                     environment: path.as_slice(),
                     max_stdout_bytes: None,
                     max_stderr_bytes: None,
@@ -210,6 +236,12 @@ impl Os {
                 guard.program(&request)?.into_string()
             }
             None => program.to_owned(),
+        };
+        let file = match (&self.host_directory, &cwd) {
+            (Some(_), Some(directory)) if file.contains(['/', '\\']) => {
+                resolve_in(directory, &file)
+            }
+            _ => file,
         };
         let mut command = Command::new(file);
         command
@@ -220,7 +252,7 @@ impl Os {
                 ErrorStream::Capture => Stdio::piped(),
                 ErrorStream::Inherit => Stdio::inherit(),
             });
-        if let Some(directory) = &options.cwd {
+        if let Some(directory) = &cwd {
             command.current_dir(directory);
         }
         if let Some(variables) = variables {
@@ -230,6 +262,16 @@ impl Os {
         }
         finish(command, input)
     }
+}
+
+fn resolve_in(directory: &str, path: &str) -> String {
+    if path.is_empty() || std::path::Path::new(path).is_absolute() {
+        return path.to_owned();
+    }
+    std::path::Path::new(directory)
+        .join(path)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn is_path(name: &str) -> bool {

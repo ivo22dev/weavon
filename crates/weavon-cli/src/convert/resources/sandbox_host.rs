@@ -23,6 +23,7 @@ pub struct SandboxHost {
     permitted_urls: HashSet<String>,
     /// Guarded network host used only for permitted command-line input URLs.
     inner: weavon::GuardedNativeHost,
+    filter_host: weavon::ScopedNativeHost,
     /// The font files that the caller names. Only regular files read.
     fonts: HashSet<String>,
     /// The font packs of the user data folder. A pack reads only when it is
@@ -165,6 +166,7 @@ impl SandboxHost {
             permitted,
             permitted_urls,
             inner: crate::native_host(settings, inputs),
+            filter_host: weavon::ScopedNativeHost::new(),
             fonts: caller_font_files(settings),
             font_packs: weavon_pdf::embedded_font_pack_paths(data_dir)
                 .into_iter()
@@ -305,7 +307,7 @@ impl weavon::Host for SandboxHost {
     /// gives no `pdf-trailer-id`, and `\today` is 1970-01-01).
     fn environment_variable(&mut self, name: &str) -> Option<weavon::Text> {
         if crate::filter::ENVIRONMENT_VARIABLES.contains(&name) {
-            weavon::Host::environment_variable(&mut weavon::NativeHost, name)
+            weavon::Host::environment_variable(&mut self.filter_host, name)
         } else {
             None
         }
@@ -319,7 +321,7 @@ impl weavon::Host for SandboxHost {
 
     /// Sets a variable of the environment of a filter.
     fn set_environment_variable(&mut self, name: &str, value: Option<&str>) -> std::io::Result<()> {
-        weavon::Host::set_environment_variable(&mut weavon::NativeHost, name, value)
+        weavon::Host::set_environment_variable(&mut self.filter_host, name, value)
     }
 
     /// Runs a filter: Pandoc runs filters also with `--sandbox`.
@@ -329,7 +331,7 @@ impl weavon::Host for SandboxHost {
         arguments: &[weavon::Text],
         input: &[u8],
     ) -> std::io::Result<weavon::ProcessOutput> {
-        weavon::Host::run_process(&mut weavon::NativeHost, program, arguments, input)
+        weavon::Host::run_process(&mut self.filter_host, program, arguments, input)
     }
 
     /// Runs a filter with a working directory, an environment, or output
@@ -338,7 +340,7 @@ impl weavon::Host for SandboxHost {
         &mut self,
         request: &weavon::ProcessRequest<'_>,
     ) -> std::io::Result<weavon::ProcessOutput> {
-        weavon::Host::run_process_with(&mut weavon::NativeHost, request)
+        weavon::Host::run_process_with(&mut self.filter_host, request)
     }
 
     /// Runs a filter with a deadline and cancellation token, under the same
@@ -349,7 +351,7 @@ impl weavon::Host for SandboxHost {
         deadline: Option<std::time::Instant>,
         cancel: Option<&weavon::CancelToken>,
     ) -> std::io::Result<weavon::ProcessOutput> {
-        weavon::Host::run_process_until(&mut weavon::NativeHost, request, deadline, cancel)
+        weavon::Host::run_process_until(&mut self.filter_host, request, deadline, cancel)
     }
 }
 

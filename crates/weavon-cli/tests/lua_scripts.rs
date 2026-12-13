@@ -1044,3 +1044,100 @@ fn a_sandboxed_filter_uses_the_clock_and_the_streams_of_the_host() {
         (0, "clock\ttrue\n".to_owned(), "e\u{241b}[31m\n".to_owned())
     );
 }
+
+#[cfg(unix)]
+const DIRECTORY_FILTER: &str = r"function Pandoc(doc)
+  local root = pandoc.system.get_working_directory()
+  local function marker(name) return pandoc.path.join({ root, name }) end
+  local function wait_for(name)
+    for _ = 1, 200 do
+      if pandoc.path.exists(marker(name)) then return true end
+      pandoc.pipe('sleep', { '0.05' }, '')
+    end
+    return false
+  end
+  local note
+  if PANDOC_STATE.input_files[1]:match('a%.md$') then
+    note = pandoc.system.with_environment({ TAG_ENV = 'a', PATH = os.getenv('PATH') }, function()
+      return pandoc.system.with_working_directory('sub', function()
+        io.open(marker('entered'), 'w'):close()
+        local seen = wait_for('checked')
+        local tag = pandoc.pipe('./tag.sh', {}, '')
+        local file = io.open('data.txt')
+        local data = file:read('l')
+        file:close()
+        return tostring(seen) .. ' ' .. tag .. ' ' .. data
+      end)
+    end)
+  else
+    local seen = wait_for('entered')
+    local tag = pandoc.pipe('./tag.sh', {}, '')
+    local same = pandoc.system.get_working_directory() == root
+    io.open(marker('checked'), 'w'):close()
+    note = tostring(seen) .. ' ' .. tag .. ' ' .. tostring(same)
+  end
+  return pandoc.Pandoc({ pandoc.Plain(pandoc.Str(note)) })
+end
+";
+
+#[cfg(unix)]
+#[test]
+fn a_parallel_worker_keeps_its_working_directory_and_environment_to_itself() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = Folder::new("parallel-directory");
+    std::fs::create_dir_all(folder.0.join("sub")).expect("the folder is made");
+    for (file, text) in [
+        ("a.md", "a\n"),
+        ("b.md", "b\n"),
+        ("f.lua", DIRECTORY_FILTER),
+        ("tag.sh", "#!/bin/sh\nprintf root${TAG_ENV}\n"),
+        ("sub/tag.sh", "#!/bin/sh\nprintf sub${TAG_ENV}\n"),
+        ("sub/data.txt", "inner\n"),
+    ] {
+        let path = folder.0.join(file);
+        std::fs::write(&path, text).expect("the file is written");
+        if file.ends_with(".sh") {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .expect("the script is executable");
+        }
+    }
+    let output = Command::new(program())
+        .args([
+            "build",
+            "-j",
+            "2",
+            "--no-cache",
+            "a.md",
+            "b.md",
+            "-L",
+            "f.lua",
+            "-t",
+            "plain",
+            "--output-dir",
+            "out",
+        ])
+        .current_dir(&folder.0)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("HOME", &folder.0)
+        .output()
+        .expect("the program runs");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let read = |file: &str| std::fs::read_to_string(folder.0.join(file)).unwrap_or_default();
+    assert_eq!(
+        (
+            read("out/a.txt"),
+            read("out/b.txt"),
+            folder.0.join("sub/out").exists()
+        ),
+        (
+            "true suba inner\n".to_owned(),
+            "true root true\n".to_owned(),
+            false
+        )
+    );
+}
