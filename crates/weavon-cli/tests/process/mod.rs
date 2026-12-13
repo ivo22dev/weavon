@@ -1,6 +1,5 @@
-//! The child processes, the resident memory and the end of a process. Linux
-//! reads `/proc`, so a build sandbox without procps also runs the tests.
-//! Other Unix systems ask `pgrep` and `ps`.
+//! Linux reads `/proc`, so a build sandbox without procps also runs the
+//! tests.
 
 /// Returns the identifiers of the child processes of `parent`, in ascending
 /// order.
@@ -58,11 +57,36 @@ pub(super) fn ended(pid: u32) -> bool {
     state.is_empty() || state.starts_with('Z')
 }
 
+/// Tells if each thread of the process `pid` is stopped by a signal.
 #[cfg(target_os = "linux")]
-fn status(pid: u32, field: &str) -> Option<String> {
-    let text = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+#[allow(dead_code, reason = "only some test programs stop a process")]
+pub(super) fn stopped(pid: u32) -> bool {
+    std::fs::read_dir(format!("/proc/{pid}/task")).is_ok_and(|mut threads| {
+        threads.all(|thread| {
+            thread.is_ok_and(|thread| {
+                field(&thread.path().join("status"), "State")
+                    .is_some_and(|state| state.starts_with('T'))
+            })
+        })
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+#[allow(dead_code, reason = "only some test programs stop a process")]
+pub(super) fn stopped(pid: u32) -> bool {
+    ps(pid, "stat=").starts_with('T')
+}
+
+#[cfg(target_os = "linux")]
+fn status(pid: u32, name: &str) -> Option<String> {
+    field(std::path::Path::new(&format!("/proc/{pid}/status")), name)
+}
+
+#[cfg(target_os = "linux")]
+fn field(status: &std::path::Path, name: &str) -> Option<String> {
+    let text = std::fs::read_to_string(status).ok()?;
     text.lines()
-        .find_map(|line| line.strip_prefix(field)?.strip_prefix(':'))
+        .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
         .map(|value| value.trim().to_owned())
 }
 

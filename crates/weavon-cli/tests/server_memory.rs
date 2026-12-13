@@ -264,14 +264,32 @@ struct Stopped(Vec<nix::unistd::Pid>);
 #[cfg(unix)]
 impl Stopped {
     fn new(pids: &[u32]) -> Self {
-        let pids: Vec<_> = pids
-            .iter()
-            .map(|pid| nix::unistd::Pid::from_raw(i32::try_from(*pid).unwrap()))
-            .collect();
-        for pid in &pids {
+        let stopped = Self(
+            pids.iter()
+                .map(|pid| nix::unistd::Pid::from_raw(i32::try_from(*pid).unwrap()))
+                .collect(),
+        );
+        for pid in &stopped.0 {
             nix::sys::signal::kill(*pid, nix::sys::signal::Signal::SIGSTOP).unwrap();
         }
-        Self(pids)
+        // `kill` returns before the threads stop. Until then, on Linux, the
+        // thread that reads the jobs of a worker can still reply.
+        for pid in pids {
+            wait_for_stop(*pid);
+        }
+        stopped
+    }
+}
+
+#[cfg(unix)]
+fn wait_for_stop(pid: u32) {
+    let started = std::time::Instant::now();
+    while !process::stopped(pid) {
+        assert!(
+            started.elapsed().as_secs() < 10,
+            "the process {pid} did not stop"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 
