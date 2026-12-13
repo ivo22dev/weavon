@@ -245,3 +245,154 @@ fn the_sandbox_skips_weavon_yaml_and_runs_a_command_line_filter_in_the_lua_sandb
     built(&run, 1);
     assert!(html_text(&work).contains(">secret<"));
 }
+
+fn zip_texts(path: &std::path::Path) -> String {
+    use std::io::Read as _;
+    let bytes = std::fs::read(path).expect("the ZIP file is read");
+    let mut out = String::new();
+    let mut at = 0;
+    while let Some(start) = bytes
+        .get(at..)
+        .and_then(|rest| rest.windows(4).position(|w| w == b"PK\x03\x04"))
+    {
+        let header = at + start;
+        let field = |offset: usize, len: usize| {
+            bytes
+                .get(header + offset..header + offset + len)
+                .map_or(0, |b| {
+                    b.iter()
+                        .rev()
+                        .fold(0usize, |n, x| n * 256 + usize::from(*x))
+                })
+        };
+        let (method, size, name_len, extra_len) =
+            (field(8, 2), field(18, 4), field(26, 2), field(28, 2));
+        let data_start = header + 30 + name_len + extra_len;
+        let data = bytes.get(data_start..data_start + size).unwrap_or_default();
+        if method == 8 {
+            let mut text = Vec::new();
+            let _ = flate2::read::DeflateDecoder::new(data).read_to_end(&mut text);
+            out.push_str(&String::from_utf8_lossy(&text));
+        } else {
+            out.push_str(&String::from_utf8_lossy(data));
+        }
+        at = data_start.max(header + 4);
+    }
+    out
+}
+
+#[cfg(unix)]
+#[test]
+fn the_sandbox_starts_no_interpreter_and_no_wasm_runtime_for_a_book_filter() {
+    let work = book("book-sandbox-programs", "chapters: [ch1.md]\n");
+    let started = work.path("started");
+    let program = format!("#!/bin/sh\necho \"$0\" >> '{}'\ncat\n", started.display());
+    super::programs::executable(&work, "bin/python", &program);
+    super::programs::executable(&work, "bin/wasmtime", &program);
+    work.write("p/filt.py", "print('filter')\n");
+    std::fs::write(work.path("p/comp.wasm"), b"\0asm\x0d\0\x01\0").expect("the module is written");
+    let path = format!(
+        "{}:{}",
+        work.path("bin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    for filter in ["./filt.py", "comp.wasm"] {
+        let build = |mode: &str| {
+            let args = ["build", mode, "--target", "html", "ch1.md", "-F", filter];
+            work.run_with_path("p", &args, &path)
+        };
+        let run = build("--sandbox");
+        assert_ne!(run.code, 0, "{filter}: {}", run.stderr);
+        assert!(!started.exists(), "{filter}: {}", run.stderr);
+
+        let run = build("--no-config");
+        assert!(started.exists(), "{filter}: {}", run.stderr);
+        std::fs::remove_file(&started).expect("the mark is removed");
+    }
+}
+
+#[test]
+fn a_lua_filter_leaves_the_epub_of_the_sandbox_as_it_was() {
+    let work = book("book-epub-state", "chapters: [ch1.md]\n");
+    work.write("ddir/epub.css", "/* the css of PANDOC_DATA_DIRS */\n");
+    work.write("p/noop.lua", "");
+    let data_dirs = work.path("ddir");
+    let data_dirs = data_dirs.to_string_lossy();
+    let epub = |filters: &[&str]| {
+        let mut args = vec!["build", "--sandbox", "--target", "epub", "ch1.md"];
+        args.extend(filters);
+        let run = work.run_with_env("p", &args, &[("PANDOC_DATA_DIRS", &data_dirs)]);
+        built(&run, 1);
+        zip_texts(&work.path("p/dist/ch1.epub"))
+    };
+    let title = |epub: &str| {
+        let start = epub.find("<dc:title").expect("the EPUB has a title");
+        let end = start + epub[start..].find("</dc:title>").expect("the title ends");
+        epub[start..end].to_owned()
+    };
+    let unfiltered = epub(&[]);
+    let filtered = epub(&["-L", "noop.lua"]);
+    assert_eq!(title(&filtered), title(&unfiltered));
+    assert!(!unfiltered.contains("PANDOC_DATA_DIRS"), "{unfiltered}");
+    assert!(!filtered.contains("PANDOC_DATA_DIRS"), "{filtered}");
+}
+
+#[cfg(unix)]
+#[test]
+fn each_parallel_target_gives_its_json_filter_the_filter_variables() {
+    let work = book("book-parallel-hosts", "chapters: [ch1.md]\n");
+    super::programs::executable(
+        &work,
+        "p/mark.sh",
+        "#!/bin/sh\nsed \"s/\\\"word\\\"/\\\"word-$1-${PANDOC_VERSION:+version}-${PANDOC_API_VERSION:+api}-${PANDOC_READER_OPTIONS:+options}\\\"/g\"\n",
+    );
+    let mut args = vec!["build", "--no-config", "-j", "4", "ch1.md"];
+    for format in ["html", "epub", "docx", "odt"] {
+        args.extend(["--target", format]);
+    }
+    for _ in 0..8 {
+        args.extend(["-F", "./mark.sh"]);
+    }
+    built(&work.run("p", &args), 4);
+    let html = html_text(&work);
+    assert!(html.contains("word-html-version-api-options"), "{html}");
+    for format in ["epub", "docx", "odt"] {
+        let text = text_of(&work, &format!("ch1.{format}"));
+        let mark = format!("word-{format}-version-api-options");
+        assert!(text.contains(&mark), "{format}: {text}");
+    }
+}
+
+#[test]
+fn an_html_target_gives_filters_a_table_of_contents_by_default() {
+    let work = book(
+        "book-filter-toc",
+        "chapters: [ch1.md]\ntargets: [html]\ntoc: false\n",
+    );
+    work.write(
+        "p/toc.lua",
+        "function Str(el) return pandoc.Str(el.text .. '-toc-' .. tostring(PANDOC_WRITER_OPTIONS.table_of_contents)) end\n",
+    );
+    let run = work.run(
+        "p",
+        &[
+            "build",
+            "--no-config",
+            "--target",
+            "html",
+            "ch1.md",
+            "-L",
+            "toc.lua",
+        ],
+    );
+    built(&run, 1);
+    let html = html_text(&work);
+    assert!(html.contains("word-toc-true"), "{html}");
+
+    built(
+        &work.run("p", &["build", "--config", "weavon.yaml", "-L", "toc.lua"]),
+        1,
+    );
+    let html = html_text(&work);
+    assert!(html.contains("word-toc-false"), "{html}");
+}

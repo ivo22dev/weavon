@@ -13,9 +13,10 @@ use crate::logging::LogMessage;
 
 use super::native::{check_environment_change, exit_code, os_text, path_text};
 use super::{
-    Accounts, EntryAccess, Host, NativeHost, PathKind, PathTimes, ProcessOutput, ProcessRequest,
-    StandardStream, Timestamp,
+    Accounts, EntryAccess, FetchRequest, FetchResponse, GuardedNativeHost, Host, NativeHost,
+    PathKind, PathTimes, ProcessOutput, ProcessRequest, StandardStream, Timestamp,
 };
+use crate::error::{Error, Result};
 
 /// A host with the real file system, clock and environment, for parallel
 /// conversions in one process.
@@ -27,7 +28,9 @@ use super::{
 /// environment changes come before the process environment. So two
 /// conversions on two threads do not change each other.
 ///
-/// An optional deadline stops each child process that runs longer.
+/// An optional deadline stops each child process that runs longer. The
+/// host has no network unless [`ScopedNativeHost::with_network`] gives it
+/// one.
 ///
 /// ```
 /// use weavon_core::{Host, ScopedNativeHost};
@@ -46,6 +49,7 @@ pub struct ScopedNativeHost {
     env_overrides: Vec<(Text, Option<Text>)>,
     /// The time at which a child process stops.
     deadline: Option<Instant>,
+    network: Option<GuardedNativeHost>,
 }
 
 impl ScopedNativeHost {
@@ -60,6 +64,20 @@ impl ScopedNativeHost {
     pub fn with_deadline(mut self, deadline: Instant) -> Self {
         self.deadline = Some(deadline);
         self
+    }
+
+    /// Returns the host that sends each fetch through `network`.
+    #[must_use]
+    pub fn with_network(mut self, network: GuardedNativeHost) -> Self {
+        self.network = Some(network);
+        self
+    }
+
+    fn network(&mut self, url: &str) -> Result<&mut GuardedNativeHost> {
+        self.network.as_mut().ok_or_else(|| Error::Http {
+            url: crate::shared::text_from(url),
+            message: crate::shared::text_from("network access is not available"),
+        })
     }
 
     /// Sets or clears the deadline for each child process. A process that
@@ -94,9 +112,29 @@ impl ScopedNativeHost {
 }
 
 impl Host for ScopedNativeHost {
-    /// The host has no network, so it follows no redirect.
     fn supports_single_hop_fetch(&self) -> bool {
         true
+    }
+
+    fn fetch(&mut self, request: &FetchRequest<'_>) -> Result<FetchResponse> {
+        self.network(request.url)?.fetch(request)
+    }
+
+    fn fetch_with_idle(
+        &mut self,
+        request: &FetchRequest<'_>,
+        idle_timeout: Option<Duration>,
+    ) -> Result<FetchResponse> {
+        self.network(request.url)?
+            .fetch_with_idle(request, idle_timeout)
+    }
+
+    fn fetch_url(
+        &mut self,
+        url: &str,
+        headers: &[(Text, Text)],
+    ) -> Result<(Vec<u8>, Option<Text>)> {
+        self.network(url)?.fetch_url(url, headers)
     }
 
     fn random_bytes(&mut self, count: usize) -> Vec<u8> {
@@ -561,6 +599,24 @@ mod tests {
     use weavon_ast::sort::SortCold;
 
     use super::*;
+
+    #[test]
+    fn a_fetch_goes_through_the_network_host_or_fails() {
+        let request = FetchRequest::new("http://127.0.0.1:9/file", &[]);
+        let message = |host: &mut ScopedNativeHost| match host.fetch(&request) {
+            Err(Error::Http { message, .. }) => message.to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            message(&mut ScopedNativeHost::new()),
+            "network access is not available"
+        );
+        let guarded = GuardedNativeHost::for_mode(crate::CompatMode::Native, false, &[]);
+        assert_eq!(
+            message(&mut ScopedNativeHost::new().with_network(guarded)),
+            "the address 127.0.0.1 of the host is not a public address"
+        );
+    }
 
     /// A new empty directory for one test, in canonical form.
     fn scratch(name: &str) -> String {

@@ -3,12 +3,13 @@
 //! filters.
 
 use super::*;
+use crate::convert::SandboxHost;
 use crate::native::trust::TrustedScripts;
 use crate::settings::Filter;
 
 pub(super) struct BookFilters {
     settings: Settings,
-    chapters: Vec<weavon::Text>,
+    chapters: Vec<String>,
     citeproc_from: weavon::Text,
     toc: Option<bool>,
     number_sections: Option<bool>,
@@ -49,7 +50,7 @@ impl BookFilters {
         let from = config.from.as_deref().unwrap_or("markdown");
         BookFilters {
             settings,
-            chapters: chapters.iter().map(|path| path.as_str().into()).collect(),
+            chapters: chapters.to_vec(),
             citeproc_from: formats::format_spec_with_mode(from, CompatMode::Native).name,
             toc: config.toc,
             number_sections: config.number_sections,
@@ -80,11 +81,18 @@ impl BookFilters {
         let mut writer_options = WriterOptions::default();
         writer_options.extensions = default_extensions(format);
         writer_options.native_features = true;
-        let epub = matches!(
+        let toc_by_default = matches!(
             FormatId::from_name(format),
-            Some(FormatId::Epub | FormatId::Epub2 | FormatId::Epub3)
+            Some(
+                FormatId::Html
+                    | FormatId::Html5
+                    | FormatId::Html4
+                    | FormatId::Epub
+                    | FormatId::Epub2
+                    | FormatId::Epub3
+            )
         );
-        writer_options.table_of_contents = target.toc.or(self.toc).unwrap_or(epub);
+        writer_options.table_of_contents = target.toc.or(self.toc).unwrap_or(toc_by_default);
         writer_options.number_sections = target
             .number_sections
             .or(self.number_sections)
@@ -92,36 +100,50 @@ impl BookFilters {
         if let Some(scripts) = &settings.native.trusted {
             context.set_start_guard(scripts.clone());
         }
-        context.state.input_files.clone_from(&self.chapters);
-        context.state.output_file = settings.output_file.as_deref().map(Into::into);
-        context.state.data_dirs = crate::pandoc_data_dirs()
-            .into_iter()
-            .map(Into::into)
-            .collect();
-        with_one_file_conversion_host(context, &settings, |context| {
-            crate::convert::apply_filters(
-                &settings,
-                &self.data_dir,
-                &format.into(),
-                &self.citeproc_from,
-                doc,
-                &reader_options,
-                &writer_options,
-                context,
-            )
-        })
+        let book_host =
+            context.replace_host(filter_host(&settings, &self.chapters, &self.data_dir));
+        let input_files = std::mem::replace(
+            &mut context.state.input_files,
+            self.chapters
+                .iter()
+                .map(|path| path.as_str().into())
+                .collect(),
+        );
+        let output_file = std::mem::replace(
+            &mut context.state.output_file,
+            settings.output_file.as_deref().map(Into::into),
+        );
+        let data_dirs = std::mem::replace(
+            &mut context.state.data_dirs,
+            crate::pandoc_data_dirs()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+        );
+        let filtered = crate::convert::apply_filters(
+            &settings,
+            &self.data_dir,
+            &format.into(),
+            &self.citeproc_from,
+            doc,
+            &reader_options,
+            &writer_options,
+            context,
+        );
+        context.replace_host(book_host);
+        context.state.input_files = input_files;
+        context.state.output_file = output_file;
+        context.state.data_dirs = data_dirs;
+        filtered
     }
 }
 
-fn with_one_file_conversion_host<T>(
-    context: &mut Context,
-    settings: &Settings,
-    body: impl FnOnce(&mut Context) -> T,
-) -> T {
-    let book_host = context.replace_host(Box::new(crate::native_host(settings, &[])));
-    let result = body(context);
-    context.replace_host(book_host);
-    result
+fn filter_host(settings: &Settings, chapters: &[String], data_dir: &str) -> Box<dyn weavon::Host> {
+    if settings.sandbox {
+        Box::new(SandboxHost::new(settings, chapters, data_dir))
+    } else {
+        Box::new(ScopedNativeHost::new().with_network(crate::native_host(settings, &[])))
+    }
 }
 
 /// Draws the diagrams and the charts of `doc` for the writer of `format`.
@@ -155,4 +177,23 @@ pub(super) fn expand_target_figures(
         expand_charts(doc, &chart_opts, ctx)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_filter_host_keeps_its_environment_changes_from_other_targets() {
+        const NAME: &str = "WEAVON_BOOK_FILTER_HOST_TEST";
+        let mut host = filter_host(&Settings::default(), &[], "");
+        host.set_environment_variable(NAME, Some("1")).unwrap();
+        assert_eq!(host.environment_variable(NAME).as_deref(), Some("1"));
+        let mut sibling = filter_host(&Settings::default(), &[], "");
+        assert_eq!(sibling.environment_variable(NAME), None);
+        assert_eq!(
+            weavon::Host::environment_variable(&mut weavon::NativeHost, NAME),
+            None
+        );
+    }
 }

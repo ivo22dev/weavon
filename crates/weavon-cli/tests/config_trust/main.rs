@@ -65,14 +65,19 @@ impl Work {
     }
 
     fn run_with_path(&self, folder: &str, args: &[&str], path: &str) -> Run {
+        self.run_with_env(folder, args, &[("PATH", path)])
+    }
+
+    fn run_with_env(&self, folder: &str, args: &[&str], vars: &[(&str, &str)]) -> Run {
         let output = Command::new(WEAVON)
             .args(args)
             .current_dir(self.path(folder))
             .env_clear()
-            .env("PATH", path)
+            .env("PATH", std::env::var("PATH").unwrap_or_default())
             .env("HOME", self.path("home"))
             .env("XDG_STATE_HOME", self.path("state"))
             .env("LOCALAPPDATA", self.path("state"))
+            .envs(vars.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -1146,9 +1146,9 @@ class TestSingleSourceFacts(unittest.TestCase):
             self.assertEqual(
                 stale_lines,
                 [
-                    ("crates/weavon-cli/cold_texts.txt", 92),
-                    ("crates/weavon-cli/cold_texts.txt", 104),
-                    ("crates/weavon-cli/cold_texts.txt", 113),
+                    ("crates/weavon-cli/cold_texts.txt", 94),
+                    ("crates/weavon-cli/cold_texts.txt", 106),
+                    ("crates/weavon-cli/cold_texts.txt", 115),
                     ("crates/weavon-data/data/cold/cli_usage_setup.txt", 5),
                 ],
             )
