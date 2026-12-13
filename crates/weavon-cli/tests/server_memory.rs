@@ -259,18 +259,42 @@ fn replaced_workers(server: &Server, before: &[u32]) -> Vec<u32> {
 }
 
 #[cfg(unix)]
+struct Stopped(Vec<nix::unistd::Pid>);
+
+#[cfg(unix)]
+impl Stopped {
+    fn new(pids: &[u32]) -> Self {
+        let pids: Vec<_> = pids
+            .iter()
+            .map(|pid| nix::unistd::Pid::from_raw(i32::try_from(*pid).unwrap()))
+            .collect();
+        for pid in &pids {
+            nix::sys::signal::kill(*pid, nix::sys::signal::Signal::SIGSTOP).unwrap();
+        }
+        Self(pids)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Stopped {
+    fn drop(&mut self) {
+        for pid in &self.0 {
+            let _ = nix::sys::signal::kill(*pid, nix::sys::signal::Signal::SIGCONT);
+        }
+    }
+}
+
+#[cfg(unix)]
 #[test]
 fn a_worker_is_replaced_after_a_timeout() {
     let (server, address) = start(&["--timeout", "1"]);
-    let before = workers(&server);
-    assert_eq!(before.len(), 4, "{before:?}");
-    let text = "Some *emphasis*, a [link](https://example.com) and `code` in a paragraph.\n\n"
-        .repeat(6000);
+    let before = replaced_workers(&server, &[]);
+    let _stopped = Stopped::new(&before);
     let (status, body) = post(
         &address,
-        "/v1/convert?from=markdown&to=pdf",
+        "/v1/convert?from=markdown&to=html",
         "text/markdown",
-        text.as_bytes(),
+        b"*a*",
     );
     assert_eq!(status, 504, "{body}");
     replaced_workers(&server, &before);
