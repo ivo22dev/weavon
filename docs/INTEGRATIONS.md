@@ -31,6 +31,14 @@ scoop bucket add weavon https://github.com/weavon/scoop-bucket
 scoop install weavon/weavon
 ```
 
+## mise
+
+Install the prebuilt program from the GitHub release on macOS, Linux or Windows. Before it installs the program, mise checks the SHA-256 checksum of the download.
+
+```sh
+mise use -g github:weavon/weavon
+```
+
 ## Cargo and crates.io
 
 Install the program from crates.io. A source install skips Zopfli compression of the embedded data, so the build stays fast. The release workflow sets `WEAVON_ZOPFLI=1` to get a slightly smaller program.

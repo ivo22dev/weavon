@@ -1351,6 +1351,7 @@ class SiteSeoTests(unittest.TestCase):
             "irm https://weavon.org/install.ps1 | iex",
             "brew install weavon/tap/weavon",
             "scoop install weavon/weavon",
+            "mise use -g github:weavon/weavon",
             "cargo binstall weavon-cli",
             f"- uses: weavon/weavon@v{version}",
             "ghcr.io/weavon/weavon",

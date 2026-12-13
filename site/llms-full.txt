@@ -130,6 +130,7 @@ Weavon treats each input as untrusted. 60 of 64 workspace crates enforce `#![for
 - On macOS and Linux, run `curl -fsSL https://weavon.org/install.sh | sh`, and add `sh -s -- --as-pandoc` to link `pandoc`.
 - On Windows PowerShell, run `irm https://weavon.org/install.ps1 | iex`.
 - With Homebrew, run `brew install weavon/tap/weavon`.
+- With mise, run `mise use -g github:weavon/weavon`.
 - With Cargo binstall, run `cargo binstall weavon-cli`.
 - For Python, run `pip install weavon`.
 - For Node.js, run `npm install weavon`.

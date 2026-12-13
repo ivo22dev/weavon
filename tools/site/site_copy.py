@@ -159,6 +159,7 @@ NODE_INSTALL = "npm install weavon"
 BREW_INSTALL = "brew install weavon/tap/weavon"
 BREW_INSTALL_PANDOC = f"{BREW_INSTALL} && weavon setup pandoc"
 SCOOP_INSTALL = "scoop bucket add weavon https://github.com/weavon/scoop-bucket\nscoop install weavon/weavon"
+MISE_INSTALL = "mise use -g github:weavon/weavon"
 ACTION_STEP = f"- uses: weavon/weavon@v{D.WEAVON_VERSION}\n  with:\n    as-pandoc: true"
 DOCKER_RUN = 'docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/data" ghcr.io/weavon/weavon notes.md -o notes.pdf'
 PRE_COMMIT = f"repos:\n  - repo: https://github.com/weavon/weavon\n    rev: v{D.WEAVON_VERSION}\n    hooks:\n      - id: weavon-lint\n      - id: weavon-fmt"
@@ -186,6 +187,7 @@ INSTALL_MORE = [
     ("packages", "Package managers", [
         ("homebrew", "package", "Homebrew", "Installs from the Weavon tap with bash, zsh, and fish completions.", BREW_INSTALL),
         ("scoop", "windows", "Scoop", "Add the Weavon bucket once, then install on Windows.", SCOOP_INSTALL),
+        ("mise", "package", "mise", "Installs the prebuilt binary from the GitHub release and verifies SHA-256.", MISE_INSTALL),
         ("cargo", "package", "Cargo", "Downloads the prebuilt binary. Use `cargo install --locked` to build from source.", CARGO_BINSTALL),
     ]),
     ("ci", "CI and editors", [
@@ -1061,7 +1063,7 @@ _RELEASE_ROWS = "".join(
 
 INSTALL = {
     "title": "Install Weavon on macOS, Linux, and Windows",
-    "description": f"Install Weavon {V} with one line on macOS, Linux, or Windows, link it as pandoc, or install via Homebrew, Scoop, Cargo, Docker, Python, or Node.",
+    "description": f"Install Weavon {V} with one line on macOS, Linux, or Windows, link it as pandoc, or install via Homebrew, Scoop, mise, Cargo, Docker, Python, or Node.",
     "h1": "Install Weavon",
     "crumb": "Install",
     "graph": ["HowTo", "BreadcrumbList", "FAQPage"],
@@ -1207,7 +1209,7 @@ LLMS_TXT = f"""# Weavon
 - Version {V} adds Word to PDF conversion with open substitutes for the Office fonts (`weavon setup --fonts office`), `weavon setup pandoc`, `--max-memory`, `weavon mcp --max-input`, one `weavon audit` event for each formula that the embedded PDF engine cannot typeset, and terminal progress.
 - Version {D.V03_FIRST_RELEASE} added Notion (`-f notion`), Confluence (`-f confluence`), and Google Docs (`-f html`) import, `x_charts` data charts, `weavon merge`, `weavon audit`, built-in PDF/A-2u and PDF/UA-1 structural compliance checks (`--pdf-check`), font collections and CID-keyed CFF fonts in embedded PDF, static Linux `musl` binaries, and `PANDOC_DATA_DIRS` lookup.
 - On {WHERE} (`tools/bench/suite.py`), Weavon {MV} embedded PDF compiles an 8-section Markdown report in {_PDF_W_MS:.2f} ms ({_PDF_W_RSS:.1f} MiB peak memory), compared with {_PDF_PY_MS:,.2f} ms in Pandoc {P} with Typst and {_PDF_PT_MS:,.2f} ms in Pandoc {P} with Tectonic on the same Markdown input. Native {_PDF_Y_VER} (`.typ`) takes {_PDF_Y_MS:.2f} ms and native {_PDF_T_VER} (`.tex`) takes {_PDF_T_MS:.2f} ms.
-- Install on macOS and Linux with `{INSTALL_SH}` (add `sh -s -- --as-pandoc` to link `pandoc`). On Windows run `{INSTALL_PS1}` in PowerShell. Homebrew uses `{BREW_INSTALL}`, Cargo uses `{CARGO_BINSTALL}`.
+- Install on macOS and Linux with `{INSTALL_SH}` (add `sh -s -- --as-pandoc` to link `pandoc`). On Windows run `{INSTALL_PS1}` in PowerShell. Homebrew uses `{BREW_INSTALL}`, mise uses `{MISE_INSTALL}`, and Cargo uses `{CARGO_BINSTALL}`.
 - Share an idea or a feature request in [GitHub Discussions]({D.IDEAS_URL}). Report a bug in [GitHub Issues]({D.ISSUES_URL}).
 
 ## Pages
@@ -1217,7 +1219,7 @@ LLMS_TXT = f"""# Weavon
 - [Benchmarks]({D.SITE_URL}/benchmarks.html) has all 11 v{MV} workloads against Pandoc {P} on macOS, Linux, and Windows, the PDF engine results, SVG plots, and the method.
 - [Compatibility]({D.SITE_URL}/dashboard.html) gives the status of each format, extension, option, and deliberate difference.
 - [Proof]({D.SITE_URL}/proof.html) links each conformance, speed, and memory number to its result file and to the command that writes it, and shows the checks that have no run yet as pending.
-- [Install]({D.SITE_URL}/install.html) covers one-line installers, Homebrew, Scoop, Cargo, GitHub Actions, Docker, pre-commit, Python, Node.js, VS Code, Neovim, Vim, and the pandoc link.
+- [Install]({D.SITE_URL}/install.html) covers one-line installers, Homebrew, Scoop, mise, Cargo, GitHub Actions, Docker, pre-commit, Python, Node.js, VS Code, Neovim, Vim, and the pandoc link.
 - [Pandoc in Rust]({D.SITE_URL}/pandoc-rust.html) explains the Rust architecture, provenance, safety, and drop-in migration.
 - [Weavon vs Carta]({D.SITE_URL}/weavon-vs-carta.html) compares the scope of Weavon and Carta 0.0.16.
 - [Weavon vs ferrodoc]({D.SITE_URL}/weavon-vs-ferrodoc.html) compares the scope of Weavon and ferrodoc 1.0.1.
@@ -1378,6 +1380,7 @@ Weavon treats each input as untrusted. [[crates_forbid]] of [[crates]] workspace
 - On macOS and Linux, run `{INSTALL_SH}`, and add `sh -s -- --as-pandoc` to link `pandoc`.
 - On Windows PowerShell, run `{INSTALL_PS1}`.
 - With Homebrew, run `{BREW_INSTALL}`.
+- With mise, run `{MISE_INSTALL}`.
 - With Cargo binstall, run `{CARGO_BINSTALL}`.
 - For Python, run `{PYTHON_INSTALL}`.
 - For Node.js, run `{NODE_INSTALL}`.

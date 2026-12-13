@@ -19,7 +19,7 @@
 - Version 0.3.1 adds Word to PDF conversion with open substitutes for the Office fonts (`weavon setup --fonts office`), `weavon setup pandoc`, `--max-memory`, `weavon mcp --max-input`, one `weavon audit` event for each formula that the embedded PDF engine cannot typeset, and terminal progress.
 - Version 0.3.0 added Notion (`-f notion`), Confluence (`-f confluence`), and Google Docs (`-f html`) import, `x_charts` data charts, `weavon merge`, `weavon audit`, built-in PDF/A-2u and PDF/UA-1 structural compliance checks (`--pdf-check`), font collections and CID-keyed CFF fonts in embedded PDF, static Linux `musl` binaries, and `PANDOC_DATA_DIRS` lookup.
 - On a GitHub Actions macOS ARM64 runner (`tools/bench/suite.py`), Weavon 0.3.1 embedded PDF compiles an 8-section Markdown report in 77.54 ms (12.9 MiB peak memory), compared with 331.53 ms in Pandoc 3.14 with Typst and 1,913.26 ms in Pandoc 3.14 with Tectonic on the same Markdown input. Native typst 0.15.1 (`.typ`) takes 169.04 ms and native Tectonic 0.17.0 (`.tex`) takes 407.28 ms.
-- Install on macOS and Linux with `curl -fsSL https://weavon.org/install.sh | sh` (add `sh -s -- --as-pandoc` to link `pandoc`). On Windows run `irm https://weavon.org/install.ps1 | iex` in PowerShell. Homebrew uses `brew install weavon/tap/weavon`, Cargo uses `cargo binstall weavon-cli`.
+- Install on macOS and Linux with `curl -fsSL https://weavon.org/install.sh | sh` (add `sh -s -- --as-pandoc` to link `pandoc`). On Windows run `irm https://weavon.org/install.ps1 | iex` in PowerShell. Homebrew uses `brew install weavon/tap/weavon`, mise uses `mise use -g github:weavon/weavon`, and Cargo uses `cargo binstall weavon-cli`.
 - Share an idea or a feature request in [GitHub Discussions](https://github.com/weavon/weavon/discussions/new?category=ideas). Report a bug in [GitHub Issues](https://github.com/weavon/weavon/issues).
 
 ## Pages
@@ -29,7 +29,7 @@
 - [Benchmarks](https://weavon.org/benchmarks.html) has all 11 v0.3.1 workloads against Pandoc 3.14 on macOS, Linux, and Windows, the PDF engine results, SVG plots, and the method.
 - [Compatibility](https://weavon.org/dashboard.html) gives the status of each format, extension, option, and deliberate difference.
 - [Proof](https://weavon.org/proof.html) links each conformance, speed, and memory number to its result file and to the command that writes it, and shows the checks that have no run yet as pending.
-- [Install](https://weavon.org/install.html) covers one-line installers, Homebrew, Scoop, Cargo, GitHub Actions, Docker, pre-commit, Python, Node.js, VS Code, Neovim, Vim, and the pandoc link.
+- [Install](https://weavon.org/install.html) covers one-line installers, Homebrew, Scoop, mise, Cargo, GitHub Actions, Docker, pre-commit, Python, Node.js, VS Code, Neovim, Vim, and the pandoc link.
 - [Pandoc in Rust](https://weavon.org/pandoc-rust.html) explains the Rust architecture, provenance, safety, and drop-in migration.
 - [Weavon vs Carta](https://weavon.org/weavon-vs-carta.html) compares the scope of Weavon and Carta 0.0.16.
 - [Weavon vs ferrodoc](https://weavon.org/weavon-vs-ferrodoc.html) compares the scope of Weavon and ferrodoc 1.0.1.

@@ -132,6 +132,13 @@ scoop bucket add weavon https://github.com/weavon/scoop-bucket
 scoop install weavon/weavon
 ```
 
+On macOS, Linux and Windows, mise installs the prebuilt program from the
+GitHub release and checks its SHA-256 checksum.
+
+```sh
+mise use -g github:weavon/weavon
+```
+
 From v0.3.1, the release page also has a `.deb` package and an `.rpm`
 package for each Linux GNU target. A package installs `/usr/bin/weavon` and
 the shell completions for bash, zsh and fish. Download the package for your

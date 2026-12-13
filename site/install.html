@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Install Weavon on macOS, Linux, and Windows</title>
-<meta name="description" content="Install Weavon 0.3.1 with one line on macOS, Linux, or Windows, link it as pandoc, or install via Homebrew, Scoop, Cargo, Docker, Python, or Node.">
+<meta name="description" content="Install Weavon 0.3.1 with one line on macOS, Linux, or Windows, link it as pandoc, or install via Homebrew, Scoop, mise, Cargo, Docker, Python, or Node.">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
@@ -27,7 +27,7 @@
 <meta property="og:site_name" content="Weavon">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Install Weavon on macOS, Linux, and Windows">
-<meta property="og:description" content="Install Weavon 0.3.1 with one line on macOS, Linux, or Windows, link it as pandoc, or install via Homebrew, Scoop, Cargo, Docker, Python, or Node.">
+<meta property="og:description" content="Install Weavon 0.3.1 with one line on macOS, Linux, or Windows, link it as pandoc, or install via Homebrew, Scoop, mise, Cargo, Docker, Python, or Node.">
 <meta property="og:url" content="https://weavon.org/install.html">
 <meta property="og:image" content="https://weavon.org/assets/og-card.png">
 <meta property="og:image:type" content="image/png">
@@ -37,7 +37,7 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Install Weavon on macOS, Linux, and Windows">
-<meta name="twitter:description" content="Install Weavon 0.3.1 with one line on macOS, Linux, or Windows, link it as pandoc, or install via Homebrew, Scoop, Cargo, Docker, Python, or Node.">
+<meta name="twitter:description" content="Install Weavon 0.3.1 with one line on macOS, Linux, or Windows, link it as pandoc, or install via Homebrew, Scoop, mise, Cargo, Docker, Python, or Node.">
 <meta name="twitter:image" content="https://weavon.org/assets/og-card.png">
 <meta name="twitter:image:alt" content="Weavon v0.3.1 social card with the weavon wordmark, Drop-in Pandoc 3.14 in 10.19 MB of Rust as of v0.3.1, five folded format sheets, 28x to 125x faster in v0.3.1, 100.00% of stored tests pass, and weavon.org.">
 <script>(function(){var r=document.documentElement;r.classList.add("js");try{var t=localStorage.getItem("weavon-theme");if(t==="dark"||t==="light"){r.dataset.theme=t;}else if(matchMedia("(prefers-color-scheme:dark)").matches){r.dataset.theme="dark";}else{r.dataset.theme="light";}}catch(e){r.dataset.theme="light";}})()</script>
@@ -82,7 +82,7 @@
 </ol>
 </section>
 <section id="packages" aria-labelledby="packages-title"><h2 id="packages-title">Package managers</h2><div class="install-group"><article class="install-card" id="homebrew"><h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Homebrew</span></h3><p>Installs from the Weavon tap with bash, zsh, and fish completions.</p><pre><code>brew install weavon/tap/weavon</code></pre></article><article class="install-card" id="scoop"><h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.2"/></svg><span>Scoop</span></h3><p>Add the Weavon bucket once, then install on Windows.</p><pre><code>scoop bucket add weavon https://github.com/weavon/scoop-bucket
-scoop install weavon/weavon</code></pre></article><article class="install-card" id="cargo"><h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Cargo</span></h3><p>Downloads the prebuilt binary. Use <code>cargo install --locked</code> to build from source.</p><pre><code>cargo binstall weavon-cli</code></pre></article></div></section>
+scoop install weavon/weavon</code></pre></article><article class="install-card" id="mise"><h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>mise</span></h3><p>Installs the prebuilt binary from the GitHub release and verifies SHA-256.</p><pre><code>mise use -g github:weavon/weavon</code></pre></article><article class="install-card" id="cargo"><h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Cargo</span></h3><p>Downloads the prebuilt binary. Use <code>cargo install --locked</code> to build from source.</p><pre><code>cargo binstall weavon-cli</code></pre></article></div></section>
 <section id="ci" aria-labelledby="ci-title"><h2 id="ci-title">CI and editors</h2><div class="install-group"><article class="install-card" id="github-action"><h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M10 8.5l5.5 3.5-5.5 3.5v-7z"/></svg><span>GitHub Actions</span></h3><p>Installs Weavon on each runner. <code>as-pandoc: true</code> routes Pandoc steps to it.</p><pre><code>- uses: weavon/weavon@v0.3.1
   with:
     as-pandoc: true</code></pre></article><article class="install-card" id="docker"><h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="12.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="12.5" width="7" height="7" rx="1.4"/><rect x="8.5" y="4.5" width="7" height="7" rx="1.4"/></svg><span>Docker</span></h3><p>Writes PDF with no TeX. Mount your folder at <code>/data</code>.</p><pre><code>docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/data" ghcr.io/weavon/weavon notes.md -o notes.pdf</code></pre></article><article class="install-card" id="pre-commit"><h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/></svg><span>pre-commit</span></h3><p>Runs <code>weavon</code> from PATH with no Python or Node setup.</p><pre><code>repos:
