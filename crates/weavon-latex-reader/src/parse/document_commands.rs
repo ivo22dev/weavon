@@ -444,8 +444,34 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         self.bump();
         self.expand()?;
         self.star();
-        self.argument_tokens();
-        Ok(true)
+        self.skip_spaces();
+        if !self
+            .peek_raw()
+            .is_some_and(|tok| tok.literal_kind() == Kind::Open)
+        {
+            self.argument_tokens();
+            return Ok(true);
+        }
+        self.bump();
+        loop {
+            self.skip_blank();
+            self.expand()?;
+            match self.peek_raw().map(Tok::literal_kind) {
+                Some(Kind::Close) => {
+                    self.bump();
+                    return Ok(true);
+                }
+                Some(Kind::Open) => {
+                    let folder = self.argument_text_with(false, |_| true)?;
+                    self.context.state.resource_path.push(folder);
+                }
+                Some(_) => return Err(self.unexpected_word()),
+                None => {
+                    self.ends_inside("unexpected end of input")?;
+                    return Ok(true);
+                }
+            }
+        }
     }
 
     fn addtocounter_command(&mut self, blocks: &mut Vec<Block>) -> R<bool> {

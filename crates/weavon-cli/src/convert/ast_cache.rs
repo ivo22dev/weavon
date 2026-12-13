@@ -231,6 +231,7 @@ pub(super) fn read_cached_document(
     read_sandbox_named_files(settings, context)?;
     let log_len_before = context.log().len();
     let diag_len_before = context.diagnostics().len();
+    let resource_path_len_before = context.state.resource_path.len();
     let (parsed_and_included, recorded) = record_host_reads(context, |ctx| {
         load_translations(
             reader_language(settings).as_deref(),
@@ -268,7 +269,9 @@ pub(super) fn read_cached_document(
         *already_expanded_include = true;
     }
     let deps_opt = finalize_recorded_deps(&recorded, &included_files, context.host());
-    let has_media_or_shadow = !context.media.is_empty() || context.office_shadow.is_some();
+    let reader_changed_context = !context.media.is_empty()
+        || context.office_shadow.is_some()
+        || context.state.resource_path.len() != resource_path_len_before;
     let has_warning_or_error = context.log()[log_len_before..]
         .iter()
         .any(|message| message.level() <= Verbosity::Warning)
@@ -279,7 +282,7 @@ pub(super) fn read_cached_document(
             )
         });
     if let Some(deps) = deps_opt {
-        if !has_media_or_shadow && !has_warning_or_error {
+        if !reader_changed_context && !has_warning_or_error {
             let _ = pc.put_ast_borrowed(&ast_key, &parsed, &included_files, &deps);
         }
         *include_deps = deps;
