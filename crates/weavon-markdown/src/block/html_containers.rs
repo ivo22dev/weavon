@@ -347,9 +347,13 @@ impl Cold<'_> {
                 .filter(|line| !line.is_blank())
                 .map_or(0, Ln::indent)
         };
-        let first_line = blank(first_rest).then_some(t.tag_lines + 1);
-        let scan = CloserScan::new(self, &name, first_line, content_indent, inside);
-        let closer = self.html_closer(scan, lines);
+        let closer = if !native_div && holds_nothing(t.name, tag) {
+            None
+        } else {
+            let first_line = blank(first_rest).then_some(t.tag_lines + 1);
+            let scan = CloserScan::new(self, &name, first_line, content_indent, inside);
+            self.html_closer(scan, lines)
+        };
         let Some((close_line, close_pos)) = closer else {
             return self.unclosed_element(lines, &t, first_rest, content_indent, inside, out);
         };
@@ -513,7 +517,7 @@ impl Cold<'_> {
         // `</ol>`).
         let end_blank = self.end_blank;
         let blocks = if blank(text) {
-            if VOID_TAGS.contains(&t.name) || tag.ends_with("/>") {
+            if holds_nothing(t.name, tag) {
                 // An element with no content: only the next line loses
                 // the spaces.
                 if let Some(next) = following.first() {

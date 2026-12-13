@@ -152,6 +152,13 @@ pub const MID_LINE_INLINE_TAGS: &[&str] = &[
 /// The block tags of elements that have no content and no closing tag.
 pub const VOID_TAGS: &[&str] = &["area", "col", "embed", "hr", "meta", "source", "track"];
 
+/// Whether the start tag `tag` of the element `name` holds no content: the
+/// element is void or the tag closes itself.
+#[inline]
+pub fn holds_nothing(name: &str, tag: &str) -> bool {
+    VOID_TAGS.contains(&name) || tag.ends_with("/>")
+}
+
 /// Block tags that start a raw block but do not end a paragraph.
 pub const NON_INTERRUPTING_TAGS: &[&str] =
     &["applet", "area", "audio", "button", "del", "ins", "svg"];

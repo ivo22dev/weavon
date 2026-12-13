@@ -18,8 +18,8 @@ pub use headings::is_setext_underline;
 pub use hooks::ColdHooks;
 pub use html_tags::{
     BLOCK_TAGS, MATH_ENVIRONMENTS, MID_LINE_INLINE_TAGS, NON_INTERRUPTING_TAGS, VOID_TAGS,
-    html_comment_or_pi_len, html_tag_name, is_block_tag_name, is_mid_line_block_tag_name,
-    starts_comment_or_pi,
+    holds_nothing, html_comment_or_pi_len, html_tag_name, is_block_tag_name,
+    is_mid_line_block_tag_name, starts_comment_or_pi,
 };
 pub use lines::{
     FenceMemo, FenceSearch, LN_HAS_BSLASH, LN_HAS_EAGER_BLOCKER, LN_HAS_LT, Ln, Tokens, blank,

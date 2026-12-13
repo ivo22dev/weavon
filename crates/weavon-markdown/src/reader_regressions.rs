@@ -212,3 +212,45 @@ fn escaped_break_on_its_own_line() {
         )])]
     );
 }
+
+/// `expected` is the output of the oracle `pandoc -f markdown -t json`.
+fn assert_pandoc_json(input: &str, expected: &str) {
+    let actual = weavon_ast::json::to_json(&read_with(input, "markdown"));
+    assert_eq!(actual, expected, "input: {input:?}");
+}
+
+#[test]
+fn a_closing_tag_after_a_void_or_self_closing_tag_stays_in_the_paragraph() {
+    for (input, expected) in [
+        (
+            "<source>\ntext\n</source>\n",
+            r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<source>"]},{"t":"Para","c":[{"t":"Str","c":"text"},{"t":"SoftBreak"},{"t":"RawInline","c":["html","</source>"]}]}]}"#,
+        ),
+        (
+            "<embed attr=\"x\">\ntext\n</embed>\nafter\n",
+            r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<embed attr=\"x\">"]},{"t":"Para","c":[{"t":"Str","c":"text"},{"t":"SoftBreak"},{"t":"RawInline","c":["html","</embed>"]},{"t":"SoftBreak"},{"t":"Str","c":"after"}]}]}"#,
+        ),
+        (
+            "<track />\ntext\n</track>\n",
+            r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<track />"]},{"t":"Para","c":[{"t":"Str","c":"text"},{"t":"SoftBreak"},{"t":"RawInline","c":["html","</track>"]}]}]}"#,
+        ),
+        (
+            "<area>\ntext\n</area>\n",
+            r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<area>"]},{"t":"Para","c":[{"t":"Str","c":"text"},{"t":"SoftBreak"},{"t":"RawInline","c":["html","</area>"]}]}]}"#,
+        ),
+        (
+            "<video />\ntext\n</video>\n",
+            r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<video />"]},{"t":"Para","c":[{"t":"Str","c":"text"},{"t":"SoftBreak"},{"t":"RawInline","c":["html","</video>"]}]}]}"#,
+        ),
+        (
+            "<hr>\n- a\n</hr>\n",
+            r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<hr>"]},{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"a"}]},{"t":"RawBlock","c":["html","</hr>"]}]]}]}"#,
+        ),
+        (
+            "<div>\n<source>\ntext\n</source>\n</div>\n",
+            r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Div","c":[["",[],[]],[{"t":"RawBlock","c":["html","<source>"]},{"t":"Para","c":[{"t":"Str","c":"text"},{"t":"SoftBreak"},{"t":"RawInline","c":["html","</source>"]}]}]]}]}"#,
+        ),
+    ] {
+        assert_pandoc_json(input, expected);
+    }
+}

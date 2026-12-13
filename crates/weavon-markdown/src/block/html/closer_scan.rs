@@ -301,7 +301,7 @@ impl<'a> CloserScan<'a> {
             } else {
                 Nested::Raw
             }
-        } else if VOID_TAGS.contains(&name) || tag.ends_with("/>") {
+        } else if holds_nothing(name, tag) {
             Nested::Tag { raw: false }
         } else {
             Nested::Element {
