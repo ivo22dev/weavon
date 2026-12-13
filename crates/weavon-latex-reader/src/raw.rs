@@ -332,15 +332,17 @@ impl<'t> Scan<'t> {
     /// without the spaces after them, then a fixed number of arguments, each
     /// a group or one token. A group
     /// without its end makes the command text, except for an accent, which
-    /// then stands alone.
+    /// then stands alone. A command without arguments takes no option,
+    /// except `\footnotemark`, and keeps the empty groups after it.
     fn known_arguments(&mut self, name: &str) -> Option<()> {
         let accent = name.chars().count() == 1;
-        while let Some(len) = self.option_len() {
-            self.take(len);
-        }
         let count = argument_count(name);
+        if count > 0 || name == "footnotemark" {
+            while let Some(len) = self.option_len() {
+                self.take(len);
+            }
+        }
         if count == 0 {
-            // A command without arguments keeps the empty groups after it.
             while self.rest().starts_with("{}") {
                 self.take(2);
             }
@@ -501,7 +503,7 @@ impl<'t> Scan<'t> {
 
 /// The number of arguments of a command of class `Inline`.
 fn argument_count(name: &str) -> usize {
-    if caption_term(name).is_some() {
+    if caption_term(name).is_some() || parse::letter_symbol(name).is_some() {
         return 0;
     }
     match name {
@@ -732,6 +734,22 @@ mod tests {
                 "\\begin{x} a \\end{\\end{x}".into(),
                 RawKind::Environment { math: false }
             ))
+        );
+    }
+
+    #[test]
+    fn a_command_without_arguments_takes_no_option_and_no_group() {
+        let inline = RawKind::Command(CommandClass::Inline);
+        assert_eq!(raw("\\bar{L} b"), Some((4, "\\bar".into(), inline)));
+        assert_eq!(raw("\\bar {L}"), Some((5, "\\bar ".into(), inline)));
+        assert_eq!(raw("\\bar*{L}"), Some((5, "\\bar*".into(), inline)));
+        assert_eq!(raw("\\bar[a]{L}"), Some((4, "\\bar".into(), inline)));
+        assert_eq!(raw("\\bar{}{L}"), Some((6, "\\bar{}".into(), inline)));
+        assert_eq!(raw("\\ss{L}"), Some((3, "\\ss".into(), inline)));
+        assert_eq!(raw("\\LaTeX[a]{L}"), Some((6, "\\LaTeX".into(), inline)));
+        assert_eq!(
+            raw("\\footnotemark[1]{L}"),
+            Some((16, "\\footnotemark[1]".into(), inline))
         );
     }
 

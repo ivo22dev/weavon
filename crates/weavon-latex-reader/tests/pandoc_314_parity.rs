@@ -1870,4 +1870,17 @@ mod tests {
             "Error at (line 6, column 2):\nunexpected end of input\n\n ^\n",
         );
     }
+
+    #[test]
+    fn bar_is_a_vertical_bar_without_an_argument() {
+        let span = "[ Para\n    [ Str \"|\"\n    , Span ( \"\" , [] , [] ) [ Str \"L\" ]\n    , Space\n    , Str \"x\"\n    ]\n]\n";
+        assert_ok("latex", "\\bar{L} x\n", span);
+        assert_ok("latex", "\\bar*{L} x\n", span);
+        assert_ok("latex", "a\\bar b\n", "[ Para [ Str \"a|b\" ] ]\n");
+        assert_ok(
+            "latex",
+            "\\bar{L} x a\\bar b \\bar*{L}\n",
+            "[ Para\n    [ Str \"|\"\n    , Span ( \"\" , [] , [] ) [ Str \"L\" ]\n    , Space\n    , Str \"x\"\n    , Space\n    , Str \"a|b\"\n    , Space\n    , Str \"|\"\n    , Span ( \"\" , [] , [] ) [ Str \"L\" ]\n    ]\n]\n",
+        );
+    }
 }

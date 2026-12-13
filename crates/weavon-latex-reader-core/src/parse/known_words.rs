@@ -310,6 +310,7 @@ const KNOWN_WORDS: &[&str] = &[
     "dothyp",
     "colonhyp",
     "textbullet",
+    "bar",
     "slash",
     "sep",
     // citation_mode / multi_citation_mode

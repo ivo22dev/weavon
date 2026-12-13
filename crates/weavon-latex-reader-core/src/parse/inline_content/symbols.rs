@@ -68,6 +68,7 @@ pub fn letter_symbol(name: &str) -> Option<&'static str> {
         "dothyp" => ".\u{00ad}",
         "colonhyp" => ":\u{00ad}",
         "textbullet" => "•",
+        "bar" => "|",
         "slash" => "/",
         "sep" => ",",
         _ => return None,
