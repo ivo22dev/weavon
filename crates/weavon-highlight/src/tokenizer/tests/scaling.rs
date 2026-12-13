@@ -463,6 +463,32 @@ fn regex_steps_of(lang: &str, text: &str) -> Option<(usize, Lines)> {
 
 const PROSE: &str = "Lorem ipsum dolor sit amet, see `code` and *strong* text. ";
 
+#[test]
+fn bash_words_are_linear() {
+    let words = [
+        ("x ", "{a"),
+        ("x ", "a\\ "),
+        ("x ", "a/b\\ c{d}"),
+        ("x ", "x{a,b}"),
+        ("x ${x:-", "{a\\ "),
+    ];
+    for (start, unit) in words {
+        let steps = |reps: usize| {
+            regex_steps_of("bash", &format!("{start}{}", unit.repeat(reps))).map(|(steps, _)| steps)
+        };
+        let (Some(small), Some(large)) = (steps(500), steps(1_000)) else {
+            unreachable!("bash tokenizes");
+        };
+        let bytes = unit.len() * 1_000;
+        eprintln!("STEPS {unit}: {small} {large} for {bytes} bytes");
+        assert!(large <= small * 21 / 10, "{unit}: {small} {large}");
+        assert!(
+            large * 4 <= REGEX_STEPS_PER_BYTE * bytes,
+            "{unit}: {large} steps for {bytes} bytes"
+        );
+    }
+}
+
 /// The regular expression work of an AsciiDoc paragraph line grows
 /// linearly with the line, and stays far below the line budget.
 #[test]

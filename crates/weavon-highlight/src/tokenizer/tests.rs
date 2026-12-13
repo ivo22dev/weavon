@@ -689,6 +689,51 @@ fn bash_keeps_punctuation_inside_options() {
 }
 
 #[test]
+fn bash_marks_paths_redirections_and_brackets_like_the_oracle() {
+    use TokenType::{Attribute, Extension, Operator, Variable};
+    for lang in ["sh", "bash"] {
+        assert_tokens(
+            lang,
+            r"x --f ~/a\ b",
+            &[&[
+                (Extension, "x"),
+                (Normal, " "),
+                (Attribute, "--f"),
+                (Normal, r" ~/a\ b"),
+            ]],
+        );
+        assert_tokens(
+            lang,
+            "X=<dir> y",
+            &[&[
+                (Variable, "X"),
+                (Operator, "=<"),
+                (Normal, "dir"),
+                (Operator, ">"),
+                (Normal, " y"),
+            ]],
+        );
+        assert_tokens(
+            lang,
+            "x <you> --bind 0",
+            &[&[
+                (Extension, "x"),
+                (Normal, " "),
+                (Operator, "<"),
+                (Normal, "you"),
+                (Operator, ">"),
+                (Normal, " --bind 0"),
+            ]],
+        );
+        assert_tokens(
+            lang,
+            "t [--hours N]",
+            &[&[(Extension, "t"), (Normal, " [--hours N]")]],
+        );
+    }
+}
+
+#[test]
 fn haskell_functions_take_precedence_at_the_start_of_a_signature() {
     use TokenType::{DataType, Function, Keyword, Other};
     assert_tokens(

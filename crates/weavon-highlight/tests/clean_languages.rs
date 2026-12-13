@@ -15,6 +15,22 @@ mod unit_a_3;
 mod unit_a_4;
 #[path = "clean_languages/unit_a_5.rs"]
 mod unit_a_5;
+#[path = "clean_languages/unit_bash_1.rs"]
+mod unit_bash_1;
+#[path = "clean_languages/unit_bash_2.rs"]
+mod unit_bash_2;
+#[path = "clean_languages/unit_bash_3.rs"]
+mod unit_bash_3;
+#[path = "clean_languages/unit_bash_4.rs"]
+mod unit_bash_4;
+#[path = "clean_languages/unit_bash_5.rs"]
+mod unit_bash_5;
+#[path = "clean_languages/unit_bash_6.rs"]
+mod unit_bash_6;
+#[path = "clean_languages/unit_bash_7.rs"]
+mod unit_bash_7;
+#[path = "clean_languages/unit_bash_8.rs"]
+mod unit_bash_8;
 #[path = "clean_languages/unit_c_1.rs"]
 mod unit_c_1;
 #[path = "clean_languages/unit_c_2.rs"]
@@ -141,6 +157,23 @@ fn unit_fg_gives_the_tokens_of_the_oracle() {
     assert_cases(
         &[unit_fg_1::CASES, unit_fg_2::CASES],
         Comparison::IgnoreTrailingSpace,
+    );
+}
+
+#[test]
+fn bash_gives_the_exact_tokens_of_the_oracle() {
+    assert_cases(
+        &[
+            unit_bash_1::CASES,
+            unit_bash_2::CASES,
+            unit_bash_3::CASES,
+            unit_bash_4::CASES,
+            unit_bash_5::CASES,
+            unit_bash_6::CASES,
+            unit_bash_7::CASES,
+            unit_bash_8::CASES,
+        ],
+        Comparison::Exact,
     );
 }
 

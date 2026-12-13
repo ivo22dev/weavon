@@ -11,10 +11,26 @@ use super::{Ctx, Lang, M, Switch, Switch::*, opts};
 use crate::syntax::Syntax;
 use crate::token::TokenType::*;
 
+mod keywords;
+
+use keywords::{BUILTINS, CONTROL_FLOW, UNIX_COMMANDS};
+
 /// The look-ahead of the end of a command word.
 macro_rules! word_end {
     () => {
         r"(?![^\s;|&<>()!+,*?~])"
+    };
+}
+
+macro_rules! command_word_part {
+    () => {
+        r#"\\.|\$(?![\w@?$!#*({'"-])|\{(?![^\s{}]*,[^\s{}]*\})"#
+    };
+}
+
+macro_rules! keyword_end {
+    () => {
+        r"(?![^\s;|&<>()!+,*?~\\])"
     };
 }
 
@@ -45,7 +61,7 @@ const IN_BACKTICKS: Names = Names {
 #[cold]
 pub(crate) fn syntax() -> Syntax {
     let lang = Lang::new(super::BASH)
-        .weak_delims("-./:%^@[]{}=\\")
+        .weak_delims("-./:%^@[]{}=")
         .additional_delims("`")
         .list("builtins", BUILTINS)
         .list("control flow", CONTROL_FLOW)
@@ -71,7 +87,7 @@ pub(crate) fn syntax() -> Syntax {
         })
         .context("Case Body", Normal, |c| {
             let c = c.rule(M::Re(";;&?|;&"), ControlFlow, Pop(1)).rule(
-                M::Re(concat!("esac", word_end!())),
+                M::Re(concat!("esac", keyword_end!())),
                 ControlFlow,
                 Pop(2),
             );
@@ -86,25 +102,37 @@ pub(crate) fn syntax() -> Syntax {
     let lang = command(lang, &IN_BACKTICKS);
     let lang = redirect_and_assignment_contexts(arguments(lang));
     let lang = compound_contexts(lang);
-    let lang = expansion_contexts(lang);
+    let lang = test_contexts(test_contexts(lang, &SINGLE_TEST), &DOUBLE_TEST);
+    let lang = word_run_contexts(expansion_contexts(lang));
     quote_and_heredoc_contexts(lang).build()
 }
 
 fn redirect_and_assignment_contexts(lang: Lang) -> Lang {
     lang.context("Redirect Target", Normal, |c| {
         c.rule(M::Spaces, Normal, Stay)
-            .rule(M::Re(r"[^\s;|&<>()]+"), Normal, Pop(1))
-            .fallthrough(Pop(1))
+            .rule_with(M::Char('#'), Normal, Pop(1), opts().lookahead())
+            .rule(M::Re(PLAIN_WORD), Normal, PopPush(1, "Rest Of Word"))
+            .rule_with(M::AnyOf("*?[{"), Normal, Pop(1), opts().lookahead())
+            .fallthrough(PopPush(1, "Rest Of Word"))
             .line_end(Pop(1))
     })
     .context("File Descriptor", Normal, |c| {
-        c.rule(M::Re("[0-9]+"), DecVal, Pop(1))
+        c.rule(
+            M::Re(r"[0-9]+(?=-?(?![^\s;|&<>()`]))"),
+            DecVal,
+            PopPush(1, "Close Descriptor"),
+        )
+        .fallthrough(PopPush(1, "Redirect Target"))
+        .line_end(Pop(1))
+    })
+    .context("Close Descriptor", Normal, |c| {
+        c.rule(M::Char('-'), Keyword, Pop(1))
             .fallthrough(Pop(1))
             .line_end(Pop(1))
     })
     .context("Option", Attribute, |c| {
         bracket_and_brace_list(quotes(expansions(c)))
-            .rule(M::Char('='), Operator, PopPush(1, "Option Value"))
+            .rule(M::Char('='), Operator, PopPush(1, "Rest Of Word"))
             .rule(M::LineContinue('\\'), DataType, Stay)
             .rule(M::Re(r"\\."), DataType, Stay)
             .rule(M::Char('$'), Normal, Stay)
@@ -113,8 +141,18 @@ fn redirect_and_assignment_contexts(lang: Lang) -> Lang {
             .fallthrough(Pop(1))
             .line_end(Pop(1))
     })
-    .context("Option Value", Normal, |c| {
+    .context("Rest Of Word", Normal, |c| {
         words(c.rule_with(M::Re(r"[\s;|&<>()`]"), Normal, Pop(1), opts().lookahead()))
+            .line_end(Pop(1))
+    })
+    .context("Glob Tail", Normal, |c| {
+        c.rule(M::Re(PLAIN_WORD), Normal, Pop(1))
+            .fallthrough(Pop(1))
+            .line_end(Pop(1))
+    })
+    .context("Braced Glob Tail", Normal, |c| {
+        c.rule(M::Re(BRACED_PLAIN_WORD), Normal, Pop(1))
+            .fallthrough(Pop(1))
             .line_end(Pop(1))
     })
     // `name=value`, `name+=value`, `name[i]=value`.
@@ -127,13 +165,15 @@ fn redirect_and_assignment_contexts(lang: Lang) -> Lang {
     .context("Assignment Index", Normal, |c| {
         expansions(
             c.rule(M::Re(r"\]\+?="), Operator, PopPush(1, "Assignment Value"))
+                .rule(M::Char(']'), Operator, Pop(1))
                 .rule(M::Re("[0-9]+"), DecVal, Stay),
         )
         .line_end(Pop(1))
     })
     .context("Assignment Value", Normal, |c| {
+        let c = c.rule_with(M::Re(r"[\s;|&)]"), Normal, Pop(1), opts().lookahead());
         words(
-            c.rule_with(M::Re(r"[\s;|&)]"), Normal, Pop(1), opts().lookahead())
+            redirections(c)
                 .rule(M::Char('('), Variable, Push("Array"))
                 .rule(M::Char('`'), Keyword, Push("Backtick")),
         )
@@ -156,12 +196,12 @@ fn redirect_and_assignment_contexts(lang: Lang) -> Lang {
     })
     .context("Declare", Normal, |c| {
         c.rule(M::Re(r"[A-Za-z_]\w*(?=\+?=)"), Variable, Push("Assignment"))
-            .rule(M::Re(r"[A-Za-z_]\w*"), Variable, Stay)
+            .rule(M::Re(r"[A-Za-z_]\w*"), Variable, Push("Rest Of Word"))
             .include("Arguments")
             .line_end(Pop(1))
     })
     .context("Read", Normal, |c| {
-        c.rule(M::Re(r"[A-Za-z_]\w*"), Variable, Stay)
+        c.rule(M::Re(r"[A-Za-z_]\w*"), Variable, Push("Rest Of Word"))
             .include("Arguments")
             .line_end(Pop(1))
     })
@@ -190,67 +230,42 @@ fn compound_contexts(lang: Lang) -> Lang {
         .context("For In", Normal, |c| {
             c.rule(M::Spaces, Normal, Stay)
                 .rule(
-                    M::Re(concat!("in", word_end!())),
+                    M::Re(concat!("in", keyword_end!())),
                     Keyword,
                     PopPush(1, "Arguments"),
                 )
                 .fallthrough(PopPush(1, "Command"))
                 .line_end(Pop(1))
         })
+        // The word of `case` has no option, glob, brace or separator.
         .context("Case Word", Normal, |c| {
-            c.rule(
-                M::Re(concat!("in", word_end!())),
-                Keyword,
-                PopPush(1, "Case Patterns"),
-            )
-            .include("Arguments")
+            let c = c
+                .rule(M::Spaces, Normal, Stay)
+                .rule(
+                    M::Re(concat!("in", keyword_end!())),
+                    Keyword,
+                    PopPush(1, "Case Patterns"),
+                )
+                .rule(M::Char('`'), Keyword, Push("Backtick"));
+            quotes(expansions(c))
+                .rule(M::Re(r"\\."), DataType, Stay)
+                .rule(M::Re(r#"[^\s`"'$\\]+"#), Normal, Stay)
+                .line_end(Pop(1))
         })
         .context("Case Patterns", SpecialString, |c| {
             quotes(expansions(
                 c.rule(M::Spaces, Normal, Stay)
                     .rule(M::Char('#'), Comment, Push("Comment"))
+                    .rule(M::Re(r"\\."), DataType, Stay)
                     .rule(
-                        M::Re(concat!("esac", word_end!())),
+                        M::Re(concat!("esac", keyword_end!())),
                         ControlFlow,
-                        PopPush(1, "Arguments"),
+                        PopPush(1, "Command"),
                     )
                     .rule(M::Char(')'), Keyword, Push("Case Body"))
                     .rule(M::AnyOf("(|"), Keyword, Stay)
                     .rule(M::AnyOf("*?"), Preprocessor, Stay),
             ))
-        })
-        // `[ ... ]` and `test`.
-        .context("Test", Normal, |c| {
-            c.rule(
-                M::Re(concat!(r"\]", word_end!())),
-                BuiltIn,
-                PopPush(1, "Arguments"),
-            )
-            .rule(M::Re(concat!(r"-[A-Za-z]+", word_end!())), Other, Stay)
-            .rule(
-                M::Re(concat!(r"(?:!=|==|=~|=|!)", word_end!())),
-                Other,
-                Stay,
-            )
-            .include("Arguments")
-            .line_end(Pop(1))
-        })
-        .context("Double Test", Normal, |c| {
-            c.rule(
-                M::Re(concat!(r"\]\]", word_end!())),
-                Keyword,
-                PopPush(1, "Arguments"),
-            )
-            .rule(M::Re(r"&&|\|\|"), Keyword, Stay)
-            .rule(M::Re(concat!(r"-[A-Za-z]+", word_end!())), Other, Stay)
-            .rule(M::Str("=~"), Other, Push("Test Regex Start"))
-            .rule(
-                M::Re(concat!(r"(?:!=|==|=|!|<|>)", word_end!())),
-                Other,
-                Stay,
-            )
-            .include("Arguments")
-            .line_end(Pop(1))
         })
         .context("Test Regex Start", Normal, |c| {
             c.rule(M::Spaces, Normal, Stay)
@@ -258,11 +273,158 @@ fn compound_contexts(lang: Lang) -> Lang {
                 .line_end(Pop(1))
         })
         .context("Test Regex", SpecialString, |c| {
-            c.rule_with(M::Re(r"\s"), Normal, Pop(1), opts().lookahead())
-                .rule(M::Char('$'), Operator, Stay)
-                .rule(M::AnyOf("^.*+?|()[]{}"), Preprocessor, Stay)
-                .line_end(Pop(1))
+            c.rule_with(
+                M::Re(r"\s"),
+                Normal,
+                PopPush(2, DOUBLE_TEST.end),
+                opts().lookahead(),
+            )
+            .rule(M::Char('$'), Operator, Stay)
+            .rule(M::AnyOf("^.*+?|()[]{}"), Preprocessor, Stay)
+            .line_end(Pop(1))
         })
+}
+
+struct Test {
+    double: bool,
+    start: &'static str,
+    /// After `!` or `(`, a `!` is an operand.
+    after_not: &'static str,
+    unary_operand: &'static str,
+    after_operand: &'static str,
+    second_operand: &'static str,
+    end: &'static str,
+    word_to_after_operand: &'static str,
+    word_to_second_operand: &'static str,
+    word_to_end: &'static str,
+}
+
+const SINGLE_TEST: Test = Test {
+    double: false,
+    start: "Test",
+    after_not: "Test After Not",
+    unary_operand: "Test Unary Operand",
+    after_operand: "Test After Operand",
+    second_operand: "Test Second Operand",
+    end: "Test End",
+    word_to_after_operand: "Test Word To After Operand",
+    word_to_second_operand: "Test Word To Second Operand",
+    word_to_end: "Test Word To End",
+};
+
+const DOUBLE_TEST: Test = Test {
+    double: true,
+    start: "Double Test",
+    after_not: "Double Test After Not",
+    unary_operand: "Double Test Unary Operand",
+    after_operand: "Double Test After Operand",
+    second_operand: "Double Test Second Operand",
+    end: "Double Test End",
+    word_to_after_operand: "Double Test Word To After Operand",
+    word_to_second_operand: "Double Test Word To Second Operand",
+    word_to_end: "Double Test Word To End",
+};
+
+#[cold]
+fn test_contexts(lang: Lang, t: &'static Test) -> Lang {
+    // In `[[ ... ]]`, `-f x` is an operand, so `[[ -f x -a y ]]` has no error.
+    let after_unary = if t.double {
+        t.word_to_after_operand
+    } else {
+        t.word_to_end
+    };
+    lang.context(t.start, Normal, move |c| {
+        test_shared(c, t)
+            .rule(
+                M::Re(concat!("!", word_end!())),
+                Other,
+                PopPush(1, t.after_not),
+            )
+            .rule(M::Re(TEST_UNARY), Other, PopPush(1, t.unary_operand))
+            .fallthrough(PopPush(1, t.word_to_after_operand))
+    })
+    .context(t.after_not, Normal, move |c| {
+        test_shared(c, t)
+            .rule(M::Re(TEST_UNARY), Other, PopPush(1, t.unary_operand))
+            .fallthrough(PopPush(1, t.word_to_after_operand))
+    })
+    .context(t.unary_operand, Normal, move |c| {
+        test_shared(c, t).fallthrough(PopPush(1, after_unary))
+    })
+    .context(t.after_operand, Normal, move |c| {
+        let c = if t.double {
+            c.rule(M::Str("=~"), Other, Push("Test Regex Start")).rule(
+                M::Re(DOUBLE_TEST_BINARY),
+                Other,
+                PopPush(1, t.second_operand),
+            )
+        } else {
+            c.rule(M::Re(TEST_BINARY), Other, PopPush(1, t.second_operand))
+        };
+        test_shared(c, t).fallthrough(PopPush(1, t.word_to_second_operand))
+    })
+    .context(t.second_operand, Normal, move |c| {
+        test_shared(c, t).fallthrough(PopPush(1, t.word_to_end))
+    })
+    .context(t.end, Normal, move |c| {
+        let c = test_close(c, t);
+        let c = if t.double {
+            c.rule(M::Re(r"&&|\|\|"), Keyword, PopPush(1, t.start))
+                .rule(M::Char(')'), Operator, Stay)
+        } else {
+            c.rule(
+                M::Re(concat!("-[ao]", word_end!())),
+                Other,
+                PopPush(1, t.start),
+            )
+        };
+        c.rule(M::Re(r"\S+"), Error, Pop(1)).line_end(Pop(1))
+    })
+    .context(t.word_to_after_operand, Normal, move |c| {
+        test_word(c, t.after_operand)
+    })
+    .context(t.word_to_second_operand, Normal, move |c| {
+        test_word(c, t.second_operand)
+    })
+    .context(t.word_to_end, Normal, move |c| test_word(c, t.end))
+}
+
+#[cold]
+fn test_shared(c: Ctx, t: &'static Test) -> Ctx {
+    let c = test_close(c, t);
+    if t.double {
+        c.rule(M::Re(r"&&|\|\|"), Keyword, PopPush(1, t.start))
+            .rule(M::Char('('), Operator, PopPush(1, t.after_not))
+            .rule(M::Char(')'), Operator, Stay)
+    } else {
+        c.rule(M::AnyOf("()<>"), Error, Stay)
+            .rule(M::Re(SEPARATOR), Keyword, Pop(1))
+    }
+    .line_end(Pop(1))
+}
+
+#[cold]
+fn test_close(c: Ctx, t: &'static Test) -> Ctx {
+    let c = c.rule(M::Spaces, Normal, Stay);
+    if t.double {
+        c.rule(M::Re(concat!(r"\]\]", word_end!())), Keyword, Pop(1))
+    } else {
+        c.rule(M::Re(concat!(r"\]", word_end!())), BuiltIn, Pop(1))
+    }
+}
+
+#[cold]
+fn test_word(c: Ctx, next: &'static str) -> Ctx {
+    words(
+        c.rule_with(
+            M::Re(r"[\s;|&<>()]"),
+            Normal,
+            PopPush(1, next),
+            opts().lookahead(),
+        )
+        .rule(M::Char('`'), Keyword, Push("Backtick")),
+    )
+    .line_end(Pop(1))
 }
 
 fn expansion_contexts(lang: Lang) -> Lang {
@@ -285,7 +447,7 @@ fn expansion_contexts(lang: Lang) -> Lang {
     })
     // `${...}`: a `#` or `!` before the name is an operator.
     .context("Parameter", Variable, |c| {
-        c.rule(M::AnyOf("#!"), Operator, PopPush(1, "Parameter Name"))
+        c.rule(M::Re(r"#|!(?!\})"), Operator, PopPush(1, "Parameter Name"))
             .fallthrough(PopPush(1, "Parameter Name"))
     })
     .context("Parameter Name", Variable, |c| {
@@ -300,34 +462,59 @@ fn expansion_contexts(lang: Lang) -> Lang {
     .context("Parameter Operator", Normal, |c| {
         c.rule(M::Char('}'), Variable, Pop(1))
             .rule(M::Re(r"\[[@*]\]"), Operator, Stay)
-            .rule(M::Char('['), Operator, Push("Parameter Index"))
+            .rule(M::Char('['), Operator, Push("Parameter Index Start"))
             .rule(M::Re(":?[-=+?]"), Operator, PopPush(1, "Parameter Word"))
             .rule(M::Re("##?|%%?"), Operator, PopPush(1, "Parameter Pattern"))
-            .rule(M::Re("//?"), Operator, PopPush(1, "Parameter Search"))
-            .rule(M::Re(r"\^\^?|,,?"), Operator, Stay)
+            .rule(M::Re("//|/[#%]?"), Operator, PopPush(1, "Parameter Search"))
+            .rule(
+                M::Re(r"\^\^?|,,?"),
+                Operator,
+                PopPush(1, "Parameter Case Pattern"),
+            )
             .rule(M::Char(':'), Operator, PopPush(1, "Parameter Slice"))
+            .rule(M::AnyOf("@*"), Operator, PopPush(1, "Parameter Name"))
+            .rule(M::Re("[^}]+"), Error, Stay)
+    })
+    .context("Parameter Index Start", Normal, |c| {
+        c.rule(M::Re("[0-9]+"), DecVal, PopPush(1, "Parameter Index"))
+            .fallthrough(PopPush(1, "Parameter Index"))
     })
     .context("Parameter Index", Normal, |c| {
-        expansions(c.rule(M::Char(']'), Operator, Pop(1)))
+        quotes(expansions(c.rule(M::Char(']'), Operator, Pop(1)).rule(
+            M::LineContinue('\\'),
+            DataType,
+            Stay,
+        )))
     })
+    // After a `/` or a glob in a word or a pattern, the line end ends the
+    // expansion.
     .context("Parameter Word", Normal, |c| {
-        words(c.rule(M::Char('}'), Variable, Pop(1)))
+        braced_words(c.rule(M::Char('}'), Variable, Pop(1)).rule_with(
+            M::Re(BRACED_PATH_OR_GLOB),
+            Normal,
+            PopPush(1, "Parameter Path Word"),
+            opts().lookahead(),
+        ))
+    })
+    .context("Parameter Path Word", Normal, |c| {
+        braced_words(c.rule(M::Char('}'), Variable, Pop(1))).line_end(Pop(1))
     })
     .context("Parameter Pattern", Normal, |c| {
-        expansions(
-            c.rule(M::Char('}'), Variable, Pop(1))
-                .rule(M::AnyOf("*?"), Preprocessor, Stay),
-        )
+        parameter_pattern(c, PopPush(1, "Parameter Path Pattern"))
+    })
+    .context("Parameter Path Pattern", Normal, |c| {
+        parameter_pattern(c, Stay).line_end(Pop(1))
     })
     .context("Parameter Search", SpecialString, |c| {
-        c.rule(M::Char('/'), Operator, PopPush(1, "Parameter Word"))
-            .rule(M::Char('}'), Variable, Pop(1))
+        search_pattern(c.rule(M::Char('/'), Operator, PopPush(1, "Parameter Word")))
     })
+    .context("Parameter Case Pattern", SpecialString, search_pattern)
     .context("Parameter Slice", Normal, |c| {
         expansions(
             c.rule(M::Char('}'), Variable, Pop(1))
                 .rule(M::Re("[0-9]+"), DecVal, Stay)
-                .rule(M::Char(':'), Operator, Stay),
+                .rule(M::Char(':'), Operator, Stay)
+                .rule(M::LineContinue('\\'), DataType, Stay),
         )
     })
 }
@@ -357,7 +544,7 @@ fn quote_and_heredoc_contexts(lang: Lang) -> Lang {
             .rule(M::Char('}'), DataType, Pop(1))
     })
     .context("Glob Class", SpecialString, |c| {
-        c.rule(M::Char(']'), Preprocessor, Pop(1))
+        c.rule(M::Char(']'), Preprocessor, PopPush(1, "Glob Tail"))
             .rule(M::Char('-'), Preprocessor, Stay)
             .rule(M::Re(r"\\."), DataType, Stay)
     })
@@ -433,46 +620,46 @@ fn command(lang: Lang, names: &'static Names) -> Lang {
         let c = c
             .rule_with(M::Re(r"[;|&)]"), Normal, Pop(1), opts().lookahead())
             .rule(M::Str("! "), Other, Stay);
-        redirections(c, Push("Redirect Target"))
+        redirections(c)
             .rule(
                 M::Re(concat!(
                     "(?:if|then|else|elif|while|until|do|break|continue)",
-                    word_end!()
+                    keyword_end!()
                 )),
                 ControlFlow,
                 Pop(1),
             )
             .rule(
-                M::Re(concat!("(?:fi|done)", word_end!())),
+                M::Re(concat!("(?:fi|done)", keyword_end!())),
                 ControlFlow,
-                to_args,
+                Pop(1),
             )
             .rule(
-                M::Re(concat!("return", word_end!())),
+                M::Re(concat!("return", keyword_end!())),
                 ControlFlow,
                 PopPush(1, "Return"),
             )
             .rule(
-                M::Re(concat!("(?:for|select)", word_end!())),
+                M::Re(concat!("(?:for|select)", keyword_end!())),
                 ControlFlow,
                 PopPush(1, "For"),
             )
             .rule(
-                M::Re(concat!("case", word_end!())),
+                M::Re(concat!("case", keyword_end!())),
                 ControlFlow,
                 PopPush(1, "Case Word"),
             )
-            .rule(M::Re(concat!("esac", word_end!())), Error, to_args)
-            .rule(M::Re(concat!("in", word_end!())), Error, Pop(1))
+            .rule(M::Re(concat!("esac", keyword_end!())), Error, Pop(1))
+            .rule(M::Re(concat!("in", keyword_end!())), Error, Pop(1))
             .rule(
-                M::Re(concat!("function", word_end!())),
+                M::Re(concat!("function", keyword_end!())),
                 Keyword,
                 PopPush(1, "Function Name"),
             )
             .rule(
                 M::Re(concat!(r"\[\[", word_end!())),
                 Keyword,
-                PopPush(1, "Double Test"),
+                PopPush(1, DOUBLE_TEST.start),
             )
             .rule(M::Str("(("), Keyword, PopPush(1, "Arithmetic Command"))
             .rule(
@@ -506,13 +693,9 @@ fn command(lang: Lang, names: &'static Names) -> Lang {
                 BuiltIn,
                 PopPush(1, "Read"),
             )
-            .rule(
-                M::Re(concat!(r"\[", word_end!())),
-                BuiltIn,
-                PopPush(1, "Test"),
-            )
-            .rule(M::Re(concat!("coproc", word_end!())), BuiltIn, Stay)
-            .rule(M::Re(concat!("[.:]", word_end!())), BuiltIn, to_args)
+            .rule(M::Re(r"\[(?=\s|$)"), BuiltIn, PopPush(1, SINGLE_TEST.start))
+            .rule(M::Re(concat!("coproc", keyword_end!())), BuiltIn, Stay)
+            .rule(M::Re(concat!("[.:]", keyword_end!())), BuiltIn, to_args)
             .rule(M::Kw("builtins"), BuiltIn, to_args)
             .rule(M::Kw("unixcommands"), Function, to_args)
             .rule(M::Kw("control flow"), ControlFlow, to_args)
@@ -523,13 +706,8 @@ fn command(lang: Lang, names: &'static Names) -> Lang {
                 to_args,
                 opts().lookahead(),
             )
-            .rule(
-                M::Re(r#"[^\s;|&<>()`"'\\#]+(?:=|(?![^\s;|&<>()`]))"#),
-                Extension,
-                to_args,
-            )
-            .rule(M::Re(r#"[^\s;|&<>()`"'$\\#]+"#), Normal, to_args)
-            .rule(M::Re(r"\\."), DataType, to_args)
+            .rule_with(M::Re(BRACE_LIST), Normal, to_args, opts().lookahead())
+            .rule(M::Re(COMMAND_WORD), Extension, to_args)
             .line_end(Pop(1))
     })
 }
@@ -555,13 +733,11 @@ fn argument_rules(c: Ctx) -> Ctx {
         .rule(M::Re(SEPARATOR), Keyword, Pop(1))
         .rule(M::Char('#'), Comment, Push("Comment"))
         .rule(M::Char('('), Error, PopPush(1, "Subshell"));
-    words(redirections(c, Stay).rule(M::Char('-'), Attribute, Push("Option"))).line_end(Pop(1))
+    words(redirections(c).rule(M::Char('-'), Attribute, Push("Option"))).line_end(Pop(1))
 }
 
-/// Redirections and here documents. `then` is the switch after a
-/// redirection operator.
 #[cold]
-fn redirections(c: Ctx, then: Switch) -> Ctx {
+fn redirections(c: Ctx) -> Ctx {
     c.rule(M::Re(r"[<>]\("), Operator, Push("Process Substitution"))
         .rule(M::Str("<<<"), Operator, Stay)
         .rule(
@@ -580,36 +756,90 @@ fn redirections(c: Ctx, then: Switch) -> Ctx {
         .rule(M::Re(r"<<\s*\\?([\w-]+)"), Operator, Push("Heredoc"))
         .rule(M::Re("[0-9]+(?=[<>])"), DecVal, Stay)
         .rule(M::Re("[<>]&"), Operator, Push("File Descriptor"))
-        .rule(M::Re(r"&>>?|>>|<>|>\||[<>]"), Operator, then)
+        .rule(
+            M::Re(r"&>>?|>>|<>|>\||[<>]"),
+            Operator,
+            Push("Redirect Target"),
+        )
 }
 
-/// The rules of the parts of a word: expansions, quotes, escapes, brace
-/// expansion, globs and plain text.
 #[cold]
 fn words(c: Ctx) -> Ctx {
-    bracket_and_brace_list(quotes(expansions(c)))
-        .rule(M::Re(r"\\."), DataType, Stay)
-        .rule(
-            M::Re(r"\{(?=[^\s{},]*\.\.[^\s{},]*\})"),
-            DataType,
-            Push("Brace Range"),
-        )
-        .rule(M::AnyOf("*?"), Preprocessor, Stay)
-        .rule(M::Re(WORD), Normal, Stay)
+    let c = brace_list(glob_class(quotes(expansions(c)))).rule(
+        M::Re(r"\{(?=[^\s{},]*\.\.[^\s{},]*\})"),
+        DataType,
+        Push("Brace Range"),
+    );
+    word_parts(c, PATH, "Glob Tail", PATHLESS_RUN)
+}
+
+/// Inside `${...}`, `[` and `{` open nothing.
+#[cold]
+fn braced_words(c: Ctx) -> Ctx {
+    word_parts(
+        quotes(expansions(c)),
+        BRACED_PATH,
+        "Braced Glob Tail",
+        BRACED_PATHLESS_RUN,
+    )
+}
+
+#[cold]
+fn word_parts(c: Ctx, path: &'static str, glob_tail: &'static str, run: PathlessRun) -> Ctx {
+    c.rule(M::LineContinue('\\'), DataType, Stay)
+        .rule(M::Re(path), Normal, Stay)
+        .rule(M::AnyOf("*?"), Preprocessor, Push(glob_tail))
+        .rule(M::Char('['), Normal, run.after_bracket)
+        .rule_with(M::Re(run.start), Normal, Push(run.name), opts().lookahead())
+}
+
+#[cold]
+fn word_run_contexts(lang: Lang) -> Lang {
+    [PATHLESS_RUN, BRACED_PATHLESS_RUN]
+        .into_iter()
+        .fold(lang, |lang, run| {
+            lang.context(run.name, Normal, move |c| {
+                c.rule(M::Re(run.chars), Normal, Stay)
+                    .rule(M::Re(r"\\."), DataType, Stay)
+                    .fallthrough(Pop(1))
+                    .line_end(Pop(1))
+            })
+        })
+}
+
+#[cold]
+fn search_pattern(c: Ctx) -> Ctx {
+    quotes(expansions(
+        c.rule(M::Char('}'), Variable, Pop(1))
+            .rule(M::LineContinue('\\'), DataType, Stay)
+            .rule(M::Re(r"\\."), DataType, Stay)
+            .rule(M::AnyOf("*?"), Preprocessor, Stay),
+    ))
+}
+
+#[cold]
+fn parameter_pattern(c: Ctx, after_path: Switch) -> Ctx {
+    expansions(
+        c.rule(M::Char('}'), Variable, Pop(1))
+            .rule(M::AnyOf("*?"), Preprocessor, after_path)
+            .rule(M::Char('/'), Normal, after_path)
+            .rule(M::LineContinue('\\'), DataType, Stay),
+    )
 }
 
 #[cold]
 fn bracket_and_brace_list(c: Ctx) -> Ctx {
-    c.rule(
-        M::Re(r#"\[(?=(?:\\.|[^\]\s;|&<>()'`"\\])+\])\^?"#),
-        Preprocessor,
-        Push("Glob Class"),
-    )
-    .rule(
-        M::Re(r"\{(?=[^\s{}]*,[^\s{}]*\})"),
-        DataType,
-        Push("Brace List"),
-    )
+    brace_list(glob_class(c))
+}
+
+#[cold]
+fn glob_class(c: Ctx) -> Ctx {
+    c.rule(M::Re(GLOB_CLASS), Preprocessor, Push("Glob Class"))
+}
+
+#[cold]
+fn brace_list(c: Ctx) -> Ctx {
+    c.rule(M::Re(BRACE_LIST), DataType, Push("Brace List"))
 }
 
 /// Parameter, command and arithmetic expansion.
@@ -652,268 +882,97 @@ const SEPARATOR: &str = r"\|\||&&|\|&|[|;]|&(?!>)";
 /// An option can contain escaped characters. A bracket or brace can start an expansion.
 const OPTION_TEXT: &str = r#"(?:[^\s;|&<>()`"'$\\/{\[=*?]|\\.)+"#;
 
-/// Plain text of a word. It starts with no `-` (an option) and no `#` (a
-/// comment).
-const WORD: &str = r#"[^\s;|&<>()`"'$\\{}\[\]*?#-][^\s;|&<>()`"'$\\{}\[\]*?]*"#;
+macro_rules! plain_brace {
+    () => {
+        r"\{(?![^\s{}]*,[^\s{}]*\}|[^\s{},]*\.\.[^\s{},]*\})"
+    };
+}
 
-const BUILTINS: &[&str] = &[
-    ".", ":", "[", "alias", "bg", "bind", "builtin", "caller", "cd", "command", "compgen",
-    "complete", "coproc", "declare", "dirs", "disown", "echo", "enable", "eval", "exec", "exit",
-    "export", "fc", "fg", "getopts", "hash", "help", "history", "jobs", "kill", "let", "local",
-    "logout", "popd", "printf", "pushd", "pwd", "read", "readonly", "set", "shift", "shopt",
-    "source", "suspend", "test", "time", "times", "trap", "type", "typeset", "ulimit", "umask",
-    "unalias", "unset", "wait",
-];
+struct PathlessRun {
+    name: &'static str,
+    start: &'static str,
+    chars: &'static str,
+    /// A `[` that opens no glob class joins the plain text after it.
+    after_bracket: Switch,
+}
 
-const CONTROL_FLOW: &[&str] = &[
-    "break", "case", "continue", "do", "done", "elif", "else", "fi", "for", "if", "return",
-    "select", "then", "until", "while",
-];
+const PATHLESS_RUN: PathlessRun = PathlessRun {
+    name: "Pathless Run",
+    start: concat!(r#"[^\s;|&<>()`"'$*?\[\\{]|\\.|"#, plain_brace!()),
+    chars: concat!(r#"(?:[^\s;|&<>()`"'$*?\[\\{]|"#, plain_brace!(), ")+"),
+    after_bracket: Push("Pathless Run"),
+};
 
-/// The `unixcommands` list, which `Zsh` includes.
-pub(crate) const UNIX_COMMANDS: &[&str] = &[
-    "apm",
-    "apropos",
-    "ar",
-    "arch",
-    "as",
-    "autoheader",
-    "awk",
-    "base64",
-    "basename",
-    "bash",
-    "bc",
-    "bison",
-    "bunzip2",
-    "bzcat",
-    "bzcmp",
-    "bzdiff",
-    "bzegrep",
-    "bzfgrep",
-    "bzgrep",
-    "bzip2",
-    "bzip2recover",
-    "bzless",
-    "bzmore",
-    "cal",
-    "cat",
-    "cc",
-    "chfn",
-    "chgrp",
-    "chmod",
-    "chown",
-    "chroot",
-    "chsh",
-    "cksum",
-    "clang",
-    "clear",
-    "cmake",
-    "cmp",
-    "co",
-    "col",
-    "comm",
-    "cp",
-    "cpio",
-    "cpp",
-    "crontab",
-    "csplit",
-    "cut",
-    "date",
-    "dc",
-    "dd",
-    "df",
-    "diff",
-    "diff3",
-    "dir",
-    "dirname",
-    "dmesg",
-    "du",
-    "ed",
-    "egrep",
-    "env",
-    "expand",
-    "expr",
-    "false",
-    "fgrep",
-    "file",
-    "find",
-    "flex",
-    "fmt",
-    "fold",
-    "free",
-    "ftp",
-    "funzip",
-    "fuser",
-    "gawk",
-    "gc",
-    "gcc",
-    "gdb",
-    "getopt",
-    "gettext",
-    "gettextize",
-    "gimp",
-    "git",
-    "grep",
-    "groff",
-    "groups",
-    "gs",
-    "gunzip",
-    "gzexe",
-    "gzip",
-    "head",
-    "hexdump",
-    "hostname",
-    "iconv",
-    "id",
-    "install",
-    "join",
-    "killall",
-    "last",
-    "ld",
-    "ldd",
-    "less",
-    "lex",
-    "link",
-    "ln",
-    "locate",
-    "login",
-    "logname",
-    "lp",
-    "lpr",
-    "ls",
-    "lynx",
-    "lzcat",
-    "lzcmp",
-    "lzdiff",
-    "lzegrep",
-    "lzfgrep",
-    "lzgrep",
-    "lzless",
-    "lzma",
-    "lzmainfo",
-    "lzmore",
-    "m4",
-    "make",
-    "man",
-    "md5sum",
-    "mesg",
-    "mkdir",
-    "mkfifo",
-    "mknod",
-    "mktemp",
-    "more",
-    "mount",
-    "msgfmt",
-    "mv",
-    "nano",
-    "netstat",
-    "nice",
-    "nl",
-    "nm",
-    "nohup",
-    "nop",
-    "od",
-    "passwd",
-    "paste",
-    "patch",
-    "pathchk",
-    "perl",
-    "ping",
-    "pinky",
-    "pr",
-    "printenv",
-    "prune",
-    "ps",
-    "ptx",
-    "rcs",
-    "readlink",
-    "realpath",
-    "red",
-    "rev",
-    "rm",
-    "rmdir",
-    "rsync",
-    "sash",
-    "scp",
-    "sed",
-    "seq",
-    "sh",
-    "sha1sum",
-    "sha224sum",
-    "sha256sum",
-    "sha384sum",
-    "sha512sum",
-    "shred",
-    "size",
-    "skill",
-    "sleep",
-    "slogin",
-    "sort",
-    "sox",
-    "split",
-    "ssh",
-    "ssh-add",
-    "ssh-agent",
-    "ssh-keygen",
-    "ssh-keyscan",
-    "stat",
-    "stdbuf",
-    "strings",
-    "strip",
-    "stty",
-    "su",
-    "sudo",
-    "sum",
-    "svn",
-    "sync",
-    "tac",
-    "tail",
-    "tar",
-    "tee",
-    "touch",
-    "tput",
-    "tr",
-    "true",
-    "truncate",
-    "tsort",
-    "tty",
-    "umount",
-    "uname",
-    "unexpand",
-    "uniq",
-    "unlink",
-    "unlzma",
-    "unxz",
-    "unzip",
-    "uptime",
-    "users",
-    "uuidgen",
-    "vi",
-    "w",
-    "wall",
-    "wc",
-    "wget",
-    "whatis",
-    "whereis",
-    "which",
-    "who",
-    "whoami",
-    "write",
-    "xargs",
-    "xz",
-    "xzcat",
-    "yacc",
-    "yes",
-    "zcat",
-    "zcmp",
-    "zdiff",
-    "zegrep",
-    "zfgrep",
-    "zforce",
-    "zgrep",
-    "zip",
-    "zless",
-    "zmore",
-    "znew",
-    "zsh",
-];
+const BRACED_PATHLESS_RUN: PathlessRun = PathlessRun {
+    name: "Braced Pathless Run",
+    start: r#"[^\s;|&<>()`"'$*?\[\\}]|\\."#,
+    chars: r#"[^\s;|&<>()`"'$*?\[\\}]+"#,
+    after_bracket: Stay,
+};
+
+const COMMAND_WORD: &str = concat!(
+    r#"(?:[^\s;|&<>()`"'$\\#{]|"#,
+    command_word_part!(),
+    r#")(?:[^\s;|&<>()`"'$\\{]|"#,
+    command_word_part!(),
+    ")*"
+);
+
+const GLOB_CLASS: &str = r#"\[(?=(?:\\.|[^\]\s;|&<>()'`"\\])+\])\^?"#;
+
+const BRACE_LIST: &str = r"\{(?=[^\s{}]*,[^\s{}]*\})";
+
+const TEST_UNARY: &str = concat!("-[abcdefghknoprstuvwxzGLNORS]", word_end!());
+
+const TEST_BINARY: &str = concat!(
+    "(?:!=|==|=~|=|-nt|-ot|-ef|-eq|-ne|-lt|-le|-gt|-ge)",
+    word_end!()
+);
+
+const DOUBLE_TEST_BINARY: &str = concat!(
+    "(?:!=|==|=|<|>|-nt|-ot|-ef|-eq|-ne|-lt|-le|-gt|-ge)",
+    word_end!()
+);
+
+macro_rules! plain_char {
+    () => {
+        r#"(?:[^\s;|&<>()`"'$*?\[\\{]|\{(?![^\s{}]*,[^\s{}]*\}))"#
+    };
+}
+
+macro_rules! braced_plain_char {
+    () => {
+        r#"[^\s;|&<>()`"'$*?\[\\}]"#
+    };
+}
+
+macro_rules! plain_unit {
+    ($($char:tt)+) => {
+        concat!("(?:", $($char)+, r"|\\.)")
+    };
+}
+
+/// The escapes of a word with a `/` are plain text.
+const PATH: &str = concat!(
+    r"\[?",
+    plain_unit!(plain_char!()),
+    "*/",
+    plain_unit!(plain_char!()),
+    "*"
+);
+
+const BRACED_PATH: &str = concat!(
+    plain_unit!(braced_plain_char!()),
+    "*/",
+    plain_unit!(braced_plain_char!()),
+    "*"
+);
+
+const BRACED_PATH_OR_GLOB: &str = concat!("[*?]|", plain_unit!(braced_plain_char!()), "*/");
+
+/// After a glob and in a redirection target, escapes are plain text, except
+/// an escape at the start.
+const PLAIN_WORD: &str = concat!(plain_char!(), plain_unit!(plain_char!()), "*");
+
+const BRACED_PLAIN_WORD: &str =
+    concat!(braced_plain_char!(), plain_unit!(braced_plain_char!()), "*");

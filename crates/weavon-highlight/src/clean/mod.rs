@@ -577,11 +577,12 @@ mod tests {
             Regex::MatchSome(inner) => inside || nested_repetition(inner, true),
             Regex::MatchAlt(a, b) => nested_repetition(a, inside) || nested_repetition(b, inside),
             Regex::MatchConcat(parts) => parts.iter().any(|p| nested_repetition(p, inside)),
-            Regex::MatchCapture(_, inner)
-            | Regex::AssertPositive(_, inner)
-            | Regex::AssertNegative(_, inner)
-            | Regex::Possessive(inner)
-            | Regex::Lazy(inner) => nested_repetition(inner, inside),
+            Regex::AssertPositive(_, inner) | Regex::AssertNegative(_, inner) => {
+                nested_repetition(inner, false)
+            }
+            Regex::MatchCapture(_, inner) | Regex::Possessive(inner) | Regex::Lazy(inner) => {
+                nested_repetition(inner, inside)
+            }
             _ => false,
         }
     }
@@ -610,10 +611,18 @@ mod tests {
             }
         }
         assert_eq!(bad, Vec::<String>::new());
-        assert!(nested_repetition(
-            &crate::regex::compile_expression("(a+)*b", true, false).unwrap_or(Regex::MatchNull),
-            false
-        ));
+        assert!(nested("(a+)*b"));
+    }
+
+    fn nested(pattern: &str) -> bool {
+        crate::regex::compile_expression(pattern, true, false)
+            .is_ok_and(|re| nested_repetition(&re, false))
+    }
+
+    #[test]
+    fn a_look_around_starts_a_new_repetition_scope() {
+        assert!(!nested("(?:a|b(?!c*d))*"));
+        assert!(nested("(?=(a+)*b)"));
     }
 
     /// A named fence opens its language only at the start of a line.
