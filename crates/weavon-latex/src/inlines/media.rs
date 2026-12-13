@@ -26,6 +26,14 @@ fn encode_image_path(path: &str) -> String {
 
 impl LatexWriter<'_> {
     pub(super) fn write_image(&mut self, attr: &Attr, description: &[Inline], target: &Target) {
+        if contains_code(description, self.max_depth.saturating_sub(self.depth)) {
+            // Code in an image description also makes a Beamer frame fragile.
+            self.saw_code = true;
+        }
+        let url = &target.url;
+        if url.starts_with("data:") {
+            return;
+        }
         let width = dimension(Direction::Width, attr);
         let height = dimension(Direction::Height, attr);
         let mut options: Vec<String> = Vec::new();
@@ -52,11 +60,6 @@ impl LatexWriter<'_> {
         }
         let clip = attr.get("clip").is_some();
         let alt = weavon_core::shared::stringify(description);
-        if contains_code(description, self.max_depth.saturating_sub(self.depth)) {
-            // Code in an image description also makes a Beamer frame fragile.
-            self.saw_code = true;
-        }
-        let url = &target.url;
         let unescaped = if url.contains("://") {
             url.clone()
         } else {

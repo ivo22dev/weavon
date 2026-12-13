@@ -1,0 +1,365 @@
+{
+  "oracle": "pandoc 3.14",
+  "units": {
+    "data-uri-alone#e2e:beamer": {
+      "key": "9718b650f431990f",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-alone#e2e:latex": {
+      "key": "6efd53a386bf17d2",
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    "data-uri-alone#read": {
+      "key": "a528389f2c3f9caf",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]}]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-alone#write:beamer": {
+      "key": "05bafff0b80b55f2",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-alone#write:latex": {
+      "key": "4014c546fc3d5b01",
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    "data-uri-code-description#e2e:beamer": {
+      "key": "0f2ba9dc40eb08e7",
+      "exit": 0,
+      "stdout": "\\begin{frame}[fragile]{F}\n\\protect\\phantomsection\\label{f}\na b\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-code-description#e2e:latex": {
+      "key": "031a8da5e991d5a6",
+      "exit": 0,
+      "stdout": "\\section{F}\\label{f}\n\na b\n",
+      "stderr": ""
+    },
+    "data-uri-code-description#read": {
+      "key": "5cd15a7691f49bc7",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Header\",\"c\":[1,[\"f\",[],[]],[{\"t\":\"Str\",\"c\":\"F\"}]]},{\"t\":\"Para\",\"c\":[{\"t\":\"Str\",\"c\":\"a\"},{\"t\":\"Space\"},{\"t\":\"Image\",\"c\":[[\"\",[],[]],[{\"t\":\"Code\",\"c\":[[\"\",[],[]],\"x\"]}],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]},{\"t\":\"Space\"},{\"t\":\"Str\",\"c\":\"b\"}]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-code-description#write:beamer": {
+      "key": "98cdd3419f6457df",
+      "exit": 0,
+      "stdout": "\\begin{frame}[fragile]{F}\n\\protect\\phantomsection\\label{f}\na b\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-code-description#write:latex": {
+      "key": "b93cd88310fc47d0",
+      "exit": 0,
+      "stdout": "\\section{F}\\label{f}\n\na b\n",
+      "stderr": ""
+    },
+    "data-uri-figure#e2e:beamer": {
+      "key": "e3cca32f8ed762bc",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\begin{figure}\n\\centering\n\\caption{caption}\n\\end{figure}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-figure#e2e:latex": {
+      "key": "6a07a3dc048814d7",
+      "exit": 0,
+      "stdout": "\\begin{figure}\n\\centering\n\\caption{caption}\n\\end{figure}\n",
+      "stderr": ""
+    },
+    "data-uri-figure#read": {
+      "key": "63193aec123c28dc",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Figure\",\"c\":[[\"\",[],[]],[null,[{\"t\":\"Plain\",\"c\":[{\"t\":\"Str\",\"c\":\"caption\"}]}]],[{\"t\":\"Plain\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[{\"t\":\"Str\",\"c\":\"caption\"}],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]}]}]]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-figure#write:beamer": {
+      "key": "c34abceae9e4dbe1",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\begin{figure}\n\\centering\n\\caption{caption}\n\\end{figure}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-figure#write:latex": {
+      "key": "ac428c7665b42390",
+      "exit": 0,
+      "stdout": "\\begin{figure}\n\\centering\n\\caption{caption}\n\\end{figure}\n",
+      "stderr": ""
+    },
+    "data-uri-in-link#e2e:beamer": {
+      "key": "595a2f86e747d7fd",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\href{https://example.com}{}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-in-link#e2e:latex": {
+      "key": "94994cd85e6181ca",
+      "exit": 0,
+      "stdout": "\\href{https://example.com}{}\n",
+      "stderr": ""
+    },
+    "data-uri-in-link#read": {
+      "key": "fb22a078200a179d",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Link\",\"c\":[[\"\",[],[]],[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]}],[\"https://example.com\",\"\"]]}]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-in-link#write:beamer": {
+      "key": "6b029adda4e7756e",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\href{https://example.com}{}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-in-link#write:latex": {
+      "key": "b63a676413320ac3",
+      "exit": 0,
+      "stdout": "\\href{https://example.com}{}\n",
+      "stderr": ""
+    },
+    "data-uri-in-text#e2e:beamer": {
+      "key": "57fc3132f905729b",
+      "exit": 0,
+      "stdout": "\\begin{frame}\nbefore after\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-in-text#e2e:latex": {
+      "key": "5b40681dd1d4e368",
+      "exit": 0,
+      "stdout": "before after\n",
+      "stderr": ""
+    },
+    "data-uri-in-text#read": {
+      "key": "e65e6cb2c7942a3b",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Str\",\"c\":\"before\"},{\"t\":\"Space\"},{\"t\":\"Image\",\"c\":[[\"\",[],[]],[],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]},{\"t\":\"Space\"},{\"t\":\"Str\",\"c\":\"after\"}]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-in-text#write:beamer": {
+      "key": "e27d3ea03a5a640a",
+      "exit": 0,
+      "stdout": "\\begin{frame}\nbefore after\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-in-text#write:latex": {
+      "key": "4edcc32ca26a6173",
+      "exit": 0,
+      "stdout": "before after\n",
+      "stderr": ""
+    },
+    "data-uri-next-to-file-image#e2e:beamer": {
+      "key": "0b8c537721b7a592",
+      "exit": 0,
+      "stdout": "\\begin{frame}\nand \\pandocbounded{\\includegraphics[keepaspectratio,alt={b}]{img/a.png}}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-next-to-file-image#e2e:latex": {
+      "key": "3f202f67a8200ac5",
+      "exit": 0,
+      "stdout": "and \\pandocbounded{\\includegraphics[keepaspectratio,alt={b}]{img/a.png}}\n",
+      "stderr": ""
+    },
+    "data-uri-next-to-file-image#read": {
+      "key": "e9e1331f59df85b2",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[{\"t\":\"Str\",\"c\":\"a\"}],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]},{\"t\":\"Space\"},{\"t\":\"Str\",\"c\":\"and\"},{\"t\":\"Space\"},{\"t\":\"Image\",\"c\":[[\"\",[],[]],[{\"t\":\"Str\",\"c\":\"b\"}],[\"img/a.png\",\"\"]]}]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-next-to-file-image#write:beamer": {
+      "key": "b58d7d41fbe490fc",
+      "exit": 0,
+      "stdout": "\\begin{frame}\nand \\pandocbounded{\\includegraphics[keepaspectratio,alt={b}]{img/a.png}}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-next-to-file-image#write:latex": {
+      "key": "39ec9d6538b2f94d",
+      "exit": 0,
+      "stdout": "and \\pandocbounded{\\includegraphics[keepaspectratio,alt={b}]{img/a.png}}\n",
+      "stderr": ""
+    },
+    "data-uri-reference#e2e:beamer": {
+      "key": "e044f8d9792c3a11",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\begin{figure}\n\\centering\n\\caption{x}\n\\end{figure}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-reference#e2e:latex": {
+      "key": "c4f089aa33040586",
+      "exit": 0,
+      "stdout": "\\begin{figure}\n\\centering\n\\caption{x}\n\\end{figure}\n",
+      "stderr": ""
+    },
+    "data-uri-reference#read": {
+      "key": "96ca8c009a3d0e31",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Figure\",\"c\":[[\"\",[],[]],[null,[{\"t\":\"Plain\",\"c\":[{\"t\":\"Str\",\"c\":\"x\"}]}]],[{\"t\":\"Plain\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[{\"t\":\"Str\",\"c\":\"x\"}],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]}]}]]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-reference#write:beamer": {
+      "key": "817004a463f4de8c",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\begin{figure}\n\\centering\n\\caption{x}\n\\end{figure}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-reference#write:latex": {
+      "key": "8082f60ac830a5c1",
+      "exit": 0,
+      "stdout": "\\begin{figure}\n\\centering\n\\caption{x}\n\\end{figure}\n",
+      "stderr": ""
+    },
+    "data-uri-standalone#e2e:beamer": {
+      "key": "745f41d092146d65",
+      "exit": 0,
+      "stdout": "% Options for packages loaded elsewhere\n\\PassOptionsToPackage{unicode}{hyperref}\n\\PassOptionsToPackage{hyphens}{url}\n\\documentclass[\n  ignorenonframetext,\n]{beamer}\n\\newif\\ifbibliography\n\\usepackage{pgfpages}\n\\setbeamertemplate{caption}[numbered]\n\\setbeamertemplate{caption label separator}{: }\n\\setbeamercolor{caption name}{fg=normal text.fg}\n\\beamertemplatenavigationsymbolsempty\n% remove section numbering\n\\setbeamertemplate{part page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=16pt,center]{part title}\n    \\usebeamerfont{part title}\\insertpart\\par\n  \\end{beamercolorbox}\n}\n\\setbeamertemplate{section page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=12pt,center]{section title}\n    \\usebeamerfont{section title}\\insertsection\\par\n  \\end{beamercolorbox}\n}\n\\setbeamertemplate{subsection page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=8pt,center]{subsection title}\n    \\usebeamerfont{subsection title}\\insertsubsection\\par\n  \\end{beamercolorbox}\n}\n% Prevent slide breaks in the middle of a paragraph\n\\widowpenalties 1 10000\n\\raggedbottom\n\\AtBeginPart{\n  \\frame{\\partpage}\n}\n\\AtBeginSection{\n  \\ifbibliography\n  \\else\n    \\frame{\\sectionpage}\n  \\fi\n}\n\\AtBeginSubsection{\n  \\frame{\\subsectionpage}\n}\n\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{textcomp} % provide euro and other symbols\n\\else % if luatex or xetex\n  \\usepackage{unicode-math} % this also loads fontspec\n  \\defaultfontfeatures{Scale=MatchLowercase}\n  \\defaultfontfeatures[\\rmfamily]{Ligatures=TeX,Scale=1}\n\\fi\n\\usepackage{lmodern}\n\\ifPDFTeX\\else\n  % xetex/luatex font selection\n\\fi\n% Use upquote if available, for straight quotes in verbatim environments\n\\IfFileExists{upquote.sty}{\\usepackage{upquote}}{}\n\\IfFileExists{microtype.sty}{% use microtype if available\n  \\usepackage[]{microtype}\n  \\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts\n}{}\n\\makeatletter\n\\@ifundefined{KOMAClassName}{% if non-KOMA class\n  \\IfFileExists{parskip.sty}{%\n    \\usepackage{parskip}\n  }{% else\n    \\setlength{\\parindent}{0pt}\n    \\setlength{\\parskip}{6pt plus 2pt minus 1pt}}\n}{% if KOMA class\n  \\KOMAoptions{parskip=half}}\n\\makeatother\n\\setlength{\\emergencystretch}{3em} % prevent overfull lines\n\\providecommand{\\tightlist}{%\n  \\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\usepackage{bookmark}\n\\IfFileExists{xurl.sty}{\\usepackage{xurl}}{} % add URL line breaks if available\n\\urlstyle{same}\n% fallback for those not using the hyperref driver hyperxmp:\n\\makeatletter\n\\@ifundefined{xmpquote}{\\newcommand{\\xmpquote}[1]{#1}}{}\n\\makeatother\n\\hypersetup{\n  hidelinks,\n  pdfcreator={LaTeX via pandoc}}\n\n\\author{\\texorpdfstring{}{}}\n\\date{}\n\n\\begin{document}\n\n\\begin{frame}\n\\end{frame}\n\n\\end{document}\n",
+      "stderr": ""
+    },
+    "data-uri-standalone#e2e:latex": {
+      "key": "84cb235afaaaa988",
+      "exit": 0,
+      "stdout": "% Options for packages loaded elsewhere\n\\PassOptionsToPackage{unicode}{hyperref}\n\\PassOptionsToPackage{hyphens}{url}\n\\documentclass[\n]{article}\n\\usepackage{xcolor}\n\\usepackage{amsmath,amssymb}\n\\setcounter{secnumdepth}{-\\maxdimen} % remove section numbering\n\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{textcomp} % provide euro and other symbols\n\\else % if luatex or xetex\n  \\usepackage{unicode-math} % this also loads fontspec\n  \\defaultfontfeatures{Scale=MatchLowercase}\n  \\defaultfontfeatures[\\rmfamily]{Ligatures=TeX,Scale=1}\n\\fi\n\\usepackage{lmodern}\n\\ifPDFTeX\\else\n  % xetex/luatex font selection\n\\fi\n% Use upquote if available, for straight quotes in verbatim environments\n\\IfFileExists{upquote.sty}{\\usepackage{upquote}}{}\n\\IfFileExists{microtype.sty}{% use microtype if available\n  \\usepackage[]{microtype}\n  \\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts\n}{}\n\\makeatletter\n\\@ifundefined{KOMAClassName}{% if non-KOMA class\n  \\IfFileExists{parskip.sty}{%\n    \\usepackage{parskip}\n  }{% else\n    \\setlength{\\parindent}{0pt}\n    \\setlength{\\parskip}{6pt plus 2pt minus 1pt}}\n}{% if KOMA class\n  \\KOMAoptions{parskip=half}}\n\\makeatother\n\\setlength{\\emergencystretch}{3em} % prevent overfull lines\n\\providecommand{\\tightlist}{%\n  \\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\usepackage{bookmark}\n\\IfFileExists{xurl.sty}{\\usepackage{xurl}}{} % add URL line breaks if available\n\\urlstyle{same}\n% fallback for those not using the hyperref driver hyperxmp:\n\\makeatletter\n\\@ifundefined{xmpquote}{\\newcommand{\\xmpquote}[1]{#1}}{}\n\\makeatother\n\\hypersetup{\n  hidelinks,\n  pdfcreator={LaTeX via pandoc}}\n\n\\ifXeTeX\n\\special{pdf:trailerid [ <dcddef5362184a0ec6d955321d3898c4> <dcddef5362184a0ec6d955321d3898c4> ]}\n\\fi\n\\ifPDFTeX\n\\pdftrailerid{}\n\\pdftrailer{/ID [ <dcddef5362184a0ec6d955321d3898c4> <dcddef5362184a0ec6d955321d3898c4> ]}\n\\fi\n\\ifLuaTeX\n\\pdfvariable trailerid {[ <dcddef5362184a0ec6d955321d3898c4> <dcddef5362184a0ec6d955321d3898c4> ]}\n\\fi\n\n\\author{}\n\\date{}\n\n\\begin{document}\n\n\n\n\\end{document}\n",
+      "stderr": ""
+    },
+    "data-uri-standalone#read": {
+      "key": "6a33abd12d3f1a05",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]}]}]}",
+      "stderr": ""
+    },
+    "data-uri-standalone#write:beamer": {
+      "key": "364d427ebda7ba17",
+      "exit": 0,
+      "stdout": "% Options for packages loaded elsewhere\n\\PassOptionsToPackage{unicode}{hyperref}\n\\PassOptionsToPackage{hyphens}{url}\n\\documentclass[\n  ignorenonframetext,\n]{beamer}\n\\newif\\ifbibliography\n\\usepackage{pgfpages}\n\\setbeamertemplate{caption}[numbered]\n\\setbeamertemplate{caption label separator}{: }\n\\setbeamercolor{caption name}{fg=normal text.fg}\n\\beamertemplatenavigationsymbolsempty\n% remove section numbering\n\\setbeamertemplate{part page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=16pt,center]{part title}\n    \\usebeamerfont{part title}\\insertpart\\par\n  \\end{beamercolorbox}\n}\n\\setbeamertemplate{section page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=12pt,center]{section title}\n    \\usebeamerfont{section title}\\insertsection\\par\n  \\end{beamercolorbox}\n}\n\\setbeamertemplate{subsection page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=8pt,center]{subsection title}\n    \\usebeamerfont{subsection title}\\insertsubsection\\par\n  \\end{beamercolorbox}\n}\n% Prevent slide breaks in the middle of a paragraph\n\\widowpenalties 1 10000\n\\raggedbottom\n\\AtBeginPart{\n  \\frame{\\partpage}\n}\n\\AtBeginSection{\n  \\ifbibliography\n  \\else\n    \\frame{\\sectionpage}\n  \\fi\n}\n\\AtBeginSubsection{\n  \\frame{\\subsectionpage}\n}\n\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{textcomp} % provide euro and other symbols\n\\else % if luatex or xetex\n  \\usepackage{unicode-math} % this also loads fontspec\n  \\defaultfontfeatures{Scale=MatchLowercase}\n  \\defaultfontfeatures[\\rmfamily]{Ligatures=TeX,Scale=1}\n\\fi\n\\usepackage{lmodern}\n\\ifPDFTeX\\else\n  % xetex/luatex font selection\n\\fi\n% Use upquote if available, for straight quotes in verbatim environments\n\\IfFileExists{upquote.sty}{\\usepackage{upquote}}{}\n\\IfFileExists{microtype.sty}{% use microtype if available\n  \\usepackage[]{microtype}\n  \\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts\n}{}\n\\makeatletter\n\\@ifundefined{KOMAClassName}{% if non-KOMA class\n  \\IfFileExists{parskip.sty}{%\n    \\usepackage{parskip}\n  }{% else\n    \\setlength{\\parindent}{0pt}\n    \\setlength{\\parskip}{6pt plus 2pt minus 1pt}}\n}{% if KOMA class\n  \\KOMAoptions{parskip=half}}\n\\makeatother\n\\setlength{\\emergencystretch}{3em} % prevent overfull lines\n\\providecommand{\\tightlist}{%\n  \\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\usepackage{bookmark}\n\\IfFileExists{xurl.sty}{\\usepackage{xurl}}{} % add URL line breaks if available\n\\urlstyle{same}\n% fallback for those not using the hyperref driver hyperxmp:\n\\makeatletter\n\\@ifundefined{xmpquote}{\\newcommand{\\xmpquote}[1]{#1}}{}\n\\makeatother\n\\hypersetup{\n  hidelinks,\n  pdfcreator={LaTeX via pandoc}}\n\n\\author{\\texorpdfstring{}{}}\n\\date{}\n\n\\begin{document}\n\n\\begin{frame}\n\\end{frame}\n\n\\end{document}\n",
+      "stderr": ""
+    },
+    "data-uri-standalone#write:latex": {
+      "key": "c199b2275365ebfa",
+      "exit": 0,
+      "stdout": "% Options for packages loaded elsewhere\n\\PassOptionsToPackage{unicode}{hyperref}\n\\PassOptionsToPackage{hyphens}{url}\n\\documentclass[\n]{article}\n\\usepackage{xcolor}\n\\usepackage{amsmath,amssymb}\n\\setcounter{secnumdepth}{-\\maxdimen} % remove section numbering\n\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{textcomp} % provide euro and other symbols\n\\else % if luatex or xetex\n  \\usepackage{unicode-math} % this also loads fontspec\n  \\defaultfontfeatures{Scale=MatchLowercase}\n  \\defaultfontfeatures[\\rmfamily]{Ligatures=TeX,Scale=1}\n\\fi\n\\usepackage{lmodern}\n\\ifPDFTeX\\else\n  % xetex/luatex font selection\n\\fi\n% Use upquote if available, for straight quotes in verbatim environments\n\\IfFileExists{upquote.sty}{\\usepackage{upquote}}{}\n\\IfFileExists{microtype.sty}{% use microtype if available\n  \\usepackage[]{microtype}\n  \\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts\n}{}\n\\makeatletter\n\\@ifundefined{KOMAClassName}{% if non-KOMA class\n  \\IfFileExists{parskip.sty}{%\n    \\usepackage{parskip}\n  }{% else\n    \\setlength{\\parindent}{0pt}\n    \\setlength{\\parskip}{6pt plus 2pt minus 1pt}}\n}{% if KOMA class\n  \\KOMAoptions{parskip=half}}\n\\makeatother\n\\setlength{\\emergencystretch}{3em} % prevent overfull lines\n\\providecommand{\\tightlist}{%\n  \\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\usepackage{bookmark}\n\\IfFileExists{xurl.sty}{\\usepackage{xurl}}{} % add URL line breaks if available\n\\urlstyle{same}\n% fallback for those not using the hyperref driver hyperxmp:\n\\makeatletter\n\\@ifundefined{xmpquote}{\\newcommand{\\xmpquote}[1]{#1}}{}\n\\makeatother\n\\hypersetup{\n  hidelinks,\n  pdfcreator={LaTeX via pandoc}}\n\n\\ifXeTeX\n\\special{pdf:trailerid [ <dcddef5362184a0ec6d955321d3898c4> <dcddef5362184a0ec6d955321d3898c4> ]}\n\\fi\n\\ifPDFTeX\n\\pdftrailerid{}\n\\pdftrailer{/ID [ <dcddef5362184a0ec6d955321d3898c4> <dcddef5362184a0ec6d955321d3898c4> ]}\n\\fi\n\\ifLuaTeX\n\\pdfvariable trailerid {[ <dcddef5362184a0ec6d955321d3898c4> <dcddef5362184a0ec6d955321d3898c4> ]}\n\\fi\n\n\\author{}\n\\date{}\n\n\\begin{document}\n\n\n\n\\end{document}\n",
+      "stderr": ""
+    },
+    "data-uri-standalone-next-to-file-image#e2e:beamer": {
+      "key": "f279f85c800b391c",
+      "exit": 0,
+      "stdout": "% Options for packages loaded elsewhere\n\\PassOptionsToPackage{unicode}{hyperref}\n\\PassOptionsToPackage{hyphens}{url}\n\\documentclass[\n  ignorenonframetext,\n]{beamer}\n\\newif\\ifbibliography\n\\usepackage{pgfpages}\n\\setbeamertemplate{caption}[numbered]\n\\setbeamertemplate{caption label separator}{: }\n\\setbeamercolor{caption name}{fg=normal text.fg}\n\\beamertemplatenavigationsymbolsempty\n% remove section numbering\n\\setbeamertemplate{part page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=16pt,center]{part title}\n    \\usebeamerfont{part title}\\insertpart\\par\n  \\end{beamercolorbox}\n}\n\\setbeamertemplate{section page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=12pt,center]{section title}\n    \\usebeamerfont{section title}\\insertsection\\par\n  \\end{beamercolorbox}\n}\n\\setbeamertemplate{subsection page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=8pt,center]{subsection title}\n    \\usebeamerfont{subsection title}\\insertsubsection\\par\n  \\end{beamercolorbox}\n}\n% Prevent slide breaks in the middle of a paragraph\n\\widowpenalties 1 10000\n\\raggedbottom\n\\AtBeginPart{\n  \\frame{\\partpage}\n}\n\\AtBeginSection{\n  \\ifbibliography\n  \\else\n    \\frame{\\sectionpage}\n  \\fi\n}\n\\AtBeginSubsection{\n  \\frame{\\subsectionpage}\n}\n\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{textcomp} % provide euro and other symbols\n\\else % if luatex or xetex\n  \\usepackage{unicode-math} % this also loads fontspec\n  \\defaultfontfeatures{Scale=MatchLowercase}\n  \\defaultfontfeatures[\\rmfamily]{Ligatures=TeX,Scale=1}\n\\fi\n\\usepackage{lmodern}\n\\ifPDFTeX\\else\n  % xetex/luatex font selection\n\\fi\n% Use upquote if available, for straight quotes in verbatim environments\n\\IfFileExists{upquote.sty}{\\usepackage{upquote}}{}\n\\IfFileExists{microtype.sty}{% use microtype if available\n  \\usepackage[]{microtype}\n  \\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts\n}{}\n\\makeatletter\n\\@ifundefined{KOMAClassName}{% if non-KOMA class\n  \\IfFileExists{parskip.sty}{%\n    \\usepackage{parskip}\n  }{% else\n    \\setlength{\\parindent}{0pt}\n    \\setlength{\\parskip}{6pt plus 2pt minus 1pt}}\n}{% if KOMA class\n  \\KOMAoptions{parskip=half}}\n\\makeatother\n\\usepackage{graphicx}\n\\makeatletter\n\\newsavebox\\pandoc@box\n\\newcommand*\\pandocbounded[1]{% scales image to fit in text height/width\n  \\sbox\\pandoc@box{#1}%\n  \\Gscale@div\\@tempa{\\textheight}{\\dimexpr\\ht\\pandoc@box+\\dp\\pandoc@box\\relax}%\n  \\Gscale@div\\@tempb{\\linewidth}{\\wd\\pandoc@box}%\n  \\ifdim\\@tempb\\p@<\\@tempa\\p@\\let\\@tempa\\@tempb\\fi% select the smaller of both\n  \\ifdim\\@tempa\\p@<\\p@\\scalebox{\\@tempa}{\\usebox\\pandoc@box}%\n  \\else\\usebox{\\pandoc@box}%\n  \\fi%\n}\n% Set default figure placement to htbp\n\\def\\fps@figure{htbp}\n\\makeatother\n\\setlength{\\emergencystretch}{3em} % prevent overfull lines\n\\providecommand{\\tightlist}{%\n  \\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\usepackage{bookmark}\n\\IfFileExists{xurl.sty}{\\usepackage{xurl}}{} % add URL line breaks if available\n\\urlstyle{same}\n% fallback for those not using the hyperref driver hyperxmp:\n\\makeatletter\n\\@ifundefined{xmpquote}{\\newcommand{\\xmpquote}[1]{#1}}{}\n\\makeatother\n\\hypersetup{\n  hidelinks,\n  pdfcreator={LaTeX via pandoc}}\n\n\\author{\\texorpdfstring{}{}}\n\\date{}\n\n\\begin{document}\n\n\\begin{frame}\nand \\pandocbounded{\\includegraphics[keepaspectratio,alt={b}]{img/a.png}}\n\\end{frame}\n\n\\end{document}\n",
+      "stderr": ""
+    },
+    "data-uri-standalone-next-to-file-image#e2e:latex": {
+      "key": "ab1e5dca5f336b8f",
+      "exit": 0,
+      "stdout": "% Options for packages loaded elsewhere\n\\PassOptionsToPackage{unicode}{hyperref}\n\\PassOptionsToPackage{hyphens}{url}\n\\documentclass[\n]{article}\n\\usepackage{xcolor}\n\\usepackage{amsmath,amssymb}\n\\setcounter{secnumdepth}{-\\maxdimen} % remove section numbering\n\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{textcomp} % provide euro and other symbols\n\\else % if luatex or xetex\n  \\usepackage{unicode-math} % this also loads fontspec\n  \\defaultfontfeatures{Scale=MatchLowercase}\n  \\defaultfontfeatures[\\rmfamily]{Ligatures=TeX,Scale=1}\n\\fi\n\\usepackage{lmodern}\n\\ifPDFTeX\\else\n  % xetex/luatex font selection\n\\fi\n% Use upquote if available, for straight quotes in verbatim environments\n\\IfFileExists{upquote.sty}{\\usepackage{upquote}}{}\n\\IfFileExists{microtype.sty}{% use microtype if available\n  \\usepackage[]{microtype}\n  \\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts\n}{}\n\\makeatletter\n\\@ifundefined{KOMAClassName}{% if non-KOMA class\n  \\IfFileExists{parskip.sty}{%\n    \\usepackage{parskip}\n  }{% else\n    \\setlength{\\parindent}{0pt}\n    \\setlength{\\parskip}{6pt plus 2pt minus 1pt}}\n}{% if KOMA class\n  \\KOMAoptions{parskip=half}}\n\\makeatother\n\\usepackage{graphicx}\n\\makeatletter\n\\newsavebox\\pandoc@box\n\\newcommand*\\pandocbounded[1]{% scales image to fit in text height/width\n  \\sbox\\pandoc@box{#1}%\n  \\Gscale@div\\@tempa{\\textheight}{\\dimexpr\\ht\\pandoc@box+\\dp\\pandoc@box\\relax}%\n  \\Gscale@div\\@tempb{\\linewidth}{\\wd\\pandoc@box}%\n  \\ifdim\\@tempb\\p@<\\@tempa\\p@\\let\\@tempa\\@tempb\\fi% select the smaller of both\n  \\ifdim\\@tempa\\p@<\\p@\\scalebox{\\@tempa}{\\usebox\\pandoc@box}%\n  \\else\\usebox{\\pandoc@box}%\n  \\fi%\n}\n% Set default figure placement to htbp\n\\def\\fps@figure{htbp}\n\\makeatother\n\\setlength{\\emergencystretch}{3em} % prevent overfull lines\n\\providecommand{\\tightlist}{%\n  \\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\usepackage{bookmark}\n\\IfFileExists{xurl.sty}{\\usepackage{xurl}}{} % add URL line breaks if available\n\\urlstyle{same}\n% fallback for those not using the hyperref driver hyperxmp:\n\\makeatletter\n\\@ifundefined{xmpquote}{\\newcommand{\\xmpquote}[1]{#1}}{}\n\\makeatother\n\\hypersetup{\n  hidelinks,\n  pdfcreator={LaTeX via pandoc}}\n\n\\ifXeTeX\n\\special{pdf:trailerid [ <877fd8228a312fb3cf36330ca4d3b77e> <877fd8228a312fb3cf36330ca4d3b77e> ]}\n\\fi\n\\ifPDFTeX\n\\pdftrailerid{}\n\\pdftrailer{/ID [ <877fd8228a312fb3cf36330ca4d3b77e> <877fd8228a312fb3cf36330ca4d3b77e> ]}\n\\fi\n\\ifLuaTeX\n\\pdfvariable trailerid {[ <877fd8228a312fb3cf36330ca4d3b77e> <877fd8228a312fb3cf36330ca4d3b77e> ]}\n\\fi\n\n\\author{}\n\\date{}\n\n\\begin{document}\n\nand \\pandocbounded{\\includegraphics[keepaspectratio,alt={b}]{img/a.png}}\n\n\\end{document}\n",
+      "stderr": ""
+    },
+    "data-uri-standalone-next-to-file-image#read": {
+      "key": "9ef8390a187afdbc",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[{\"t\":\"Str\",\"c\":\"a\"}],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]},{\"t\":\"Space\"},{\"t\":\"Str\",\"c\":\"and\"},{\"t\":\"Space\"},{\"t\":\"Image\",\"c\":[[\"\",[],[]],[{\"t\":\"Str\",\"c\":\"b\"}],[\"img/a.png\",\"\"]]}]}]}",
+      "stderr": ""
+    },
+    "data-uri-standalone-next-to-file-image#write:beamer": {
+      "key": "3be8efff23174401",
+      "exit": 0,
+      "stdout": "% Options for packages loaded elsewhere\n\\PassOptionsToPackage{unicode}{hyperref}\n\\PassOptionsToPackage{hyphens}{url}\n\\documentclass[\n  ignorenonframetext,\n]{beamer}\n\\newif\\ifbibliography\n\\usepackage{pgfpages}\n\\setbeamertemplate{caption}[numbered]\n\\setbeamertemplate{caption label separator}{: }\n\\setbeamercolor{caption name}{fg=normal text.fg}\n\\beamertemplatenavigationsymbolsempty\n% remove section numbering\n\\setbeamertemplate{part page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=16pt,center]{part title}\n    \\usebeamerfont{part title}\\insertpart\\par\n  \\end{beamercolorbox}\n}\n\\setbeamertemplate{section page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=12pt,center]{section title}\n    \\usebeamerfont{section title}\\insertsection\\par\n  \\end{beamercolorbox}\n}\n\\setbeamertemplate{subsection page}{\n  \\centering\n  \\begin{beamercolorbox}[sep=8pt,center]{subsection title}\n    \\usebeamerfont{subsection title}\\insertsubsection\\par\n  \\end{beamercolorbox}\n}\n% Prevent slide breaks in the middle of a paragraph\n\\widowpenalties 1 10000\n\\raggedbottom\n\\AtBeginPart{\n  \\frame{\\partpage}\n}\n\\AtBeginSection{\n  \\ifbibliography\n  \\else\n    \\frame{\\sectionpage}\n  \\fi\n}\n\\AtBeginSubsection{\n  \\frame{\\subsectionpage}\n}\n\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{textcomp} % provide euro and other symbols\n\\else % if luatex or xetex\n  \\usepackage{unicode-math} % this also loads fontspec\n  \\defaultfontfeatures{Scale=MatchLowercase}\n  \\defaultfontfeatures[\\rmfamily]{Ligatures=TeX,Scale=1}\n\\fi\n\\usepackage{lmodern}\n\\ifPDFTeX\\else\n  % xetex/luatex font selection\n\\fi\n% Use upquote if available, for straight quotes in verbatim environments\n\\IfFileExists{upquote.sty}{\\usepackage{upquote}}{}\n\\IfFileExists{microtype.sty}{% use microtype if available\n  \\usepackage[]{microtype}\n  \\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts\n}{}\n\\makeatletter\n\\@ifundefined{KOMAClassName}{% if non-KOMA class\n  \\IfFileExists{parskip.sty}{%\n    \\usepackage{parskip}\n  }{% else\n    \\setlength{\\parindent}{0pt}\n    \\setlength{\\parskip}{6pt plus 2pt minus 1pt}}\n}{% if KOMA class\n  \\KOMAoptions{parskip=half}}\n\\makeatother\n\\usepackage{graphicx}\n\\makeatletter\n\\newsavebox\\pandoc@box\n\\newcommand*\\pandocbounded[1]{% scales image to fit in text height/width\n  \\sbox\\pandoc@box{#1}%\n  \\Gscale@div\\@tempa{\\textheight}{\\dimexpr\\ht\\pandoc@box+\\dp\\pandoc@box\\relax}%\n  \\Gscale@div\\@tempb{\\linewidth}{\\wd\\pandoc@box}%\n  \\ifdim\\@tempb\\p@<\\@tempa\\p@\\let\\@tempa\\@tempb\\fi% select the smaller of both\n  \\ifdim\\@tempa\\p@<\\p@\\scalebox{\\@tempa}{\\usebox\\pandoc@box}%\n  \\else\\usebox{\\pandoc@box}%\n  \\fi%\n}\n% Set default figure placement to htbp\n\\def\\fps@figure{htbp}\n\\makeatother\n\\setlength{\\emergencystretch}{3em} % prevent overfull lines\n\\providecommand{\\tightlist}{%\n  \\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\usepackage{bookmark}\n\\IfFileExists{xurl.sty}{\\usepackage{xurl}}{} % add URL line breaks if available\n\\urlstyle{same}\n% fallback for those not using the hyperref driver hyperxmp:\n\\makeatletter\n\\@ifundefined{xmpquote}{\\newcommand{\\xmpquote}[1]{#1}}{}\n\\makeatother\n\\hypersetup{\n  hidelinks,\n  pdfcreator={LaTeX via pandoc}}\n\n\\author{\\texorpdfstring{}{}}\n\\date{}\n\n\\begin{document}\n\n\\begin{frame}\nand \\pandocbounded{\\includegraphics[keepaspectratio,alt={b}]{img/a.png}}\n\\end{frame}\n\n\\end{document}\n",
+      "stderr": ""
+    },
+    "data-uri-standalone-next-to-file-image#write:latex": {
+      "key": "2df49fd44a3c2516",
+      "exit": 0,
+      "stdout": "% Options for packages loaded elsewhere\n\\PassOptionsToPackage{unicode}{hyperref}\n\\PassOptionsToPackage{hyphens}{url}\n\\documentclass[\n]{article}\n\\usepackage{xcolor}\n\\usepackage{amsmath,amssymb}\n\\setcounter{secnumdepth}{-\\maxdimen} % remove section numbering\n\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{textcomp} % provide euro and other symbols\n\\else % if luatex or xetex\n  \\usepackage{unicode-math} % this also loads fontspec\n  \\defaultfontfeatures{Scale=MatchLowercase}\n  \\defaultfontfeatures[\\rmfamily]{Ligatures=TeX,Scale=1}\n\\fi\n\\usepackage{lmodern}\n\\ifPDFTeX\\else\n  % xetex/luatex font selection\n\\fi\n% Use upquote if available, for straight quotes in verbatim environments\n\\IfFileExists{upquote.sty}{\\usepackage{upquote}}{}\n\\IfFileExists{microtype.sty}{% use microtype if available\n  \\usepackage[]{microtype}\n  \\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts\n}{}\n\\makeatletter\n\\@ifundefined{KOMAClassName}{% if non-KOMA class\n  \\IfFileExists{parskip.sty}{%\n    \\usepackage{parskip}\n  }{% else\n    \\setlength{\\parindent}{0pt}\n    \\setlength{\\parskip}{6pt plus 2pt minus 1pt}}\n}{% if KOMA class\n  \\KOMAoptions{parskip=half}}\n\\makeatother\n\\usepackage{graphicx}\n\\makeatletter\n\\newsavebox\\pandoc@box\n\\newcommand*\\pandocbounded[1]{% scales image to fit in text height/width\n  \\sbox\\pandoc@box{#1}%\n  \\Gscale@div\\@tempa{\\textheight}{\\dimexpr\\ht\\pandoc@box+\\dp\\pandoc@box\\relax}%\n  \\Gscale@div\\@tempb{\\linewidth}{\\wd\\pandoc@box}%\n  \\ifdim\\@tempb\\p@<\\@tempa\\p@\\let\\@tempa\\@tempb\\fi% select the smaller of both\n  \\ifdim\\@tempa\\p@<\\p@\\scalebox{\\@tempa}{\\usebox\\pandoc@box}%\n  \\else\\usebox{\\pandoc@box}%\n  \\fi%\n}\n% Set default figure placement to htbp\n\\def\\fps@figure{htbp}\n\\makeatother\n\\setlength{\\emergencystretch}{3em} % prevent overfull lines\n\\providecommand{\\tightlist}{%\n  \\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\usepackage{bookmark}\n\\IfFileExists{xurl.sty}{\\usepackage{xurl}}{} % add URL line breaks if available\n\\urlstyle{same}\n% fallback for those not using the hyperref driver hyperxmp:\n\\makeatletter\n\\@ifundefined{xmpquote}{\\newcommand{\\xmpquote}[1]{#1}}{}\n\\makeatother\n\\hypersetup{\n  hidelinks,\n  pdfcreator={LaTeX via pandoc}}\n\n\\ifXeTeX\n\\special{pdf:trailerid [ <877fd8228a312fb3cf36330ca4d3b77e> <877fd8228a312fb3cf36330ca4d3b77e> ]}\n\\fi\n\\ifPDFTeX\n\\pdftrailerid{}\n\\pdftrailer{/ID [ <877fd8228a312fb3cf36330ca4d3b77e> <877fd8228a312fb3cf36330ca4d3b77e> ]}\n\\fi\n\\ifLuaTeX\n\\pdfvariable trailerid {[ <877fd8228a312fb3cf36330ca4d3b77e> <877fd8228a312fb3cf36330ca4d3b77e> ]}\n\\fi\n\n\\author{}\n\\date{}\n\n\\begin{document}\n\nand \\pandocbounded{\\includegraphics[keepaspectratio,alt={b}]{img/a.png}}\n\n\\end{document}\n",
+      "stderr": ""
+    },
+    "data-uri-svg#e2e:beamer": {
+      "key": "c76dec975e3df921",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-svg#e2e:latex": {
+      "key": "e8718eb4d2a70130",
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    "data-uri-svg#read": {
+      "key": "484a57906288dcc1",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[],[\"data:image/svg+xml,%3Csvg%3E%3C/svg%3E\",\"\"]]}]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-svg#write:beamer": {
+      "key": "6314eff2d4825f0c",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-svg#write:latex": {
+      "key": "a1320cf4f0e3efdf",
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    "data-uri-uppercase-scheme#e2e:beamer": {
+      "key": "72b04c3cbff2650f",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\pandocbounded{\\includegraphics[keepaspectratio]{DATA:image/png;base64,iVBORw0KGgo=}}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-uppercase-scheme#e2e:latex": {
+      "key": "5b6e300caa83ad52",
+      "exit": 0,
+      "stdout": "\\pandocbounded{\\includegraphics[keepaspectratio]{DATA:image/png;base64,iVBORw0KGgo=}}\n",
+      "stderr": ""
+    },
+    "data-uri-uppercase-scheme#read": {
+      "key": "c990a2b3607ed0af",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[]],[],[\"DATA:image/png;base64,iVBORw0KGgo=\",\"\"]]}]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-uppercase-scheme#write:beamer": {
+      "key": "b2f44904ea3b73b2",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\pandocbounded{\\includegraphics[keepaspectratio]{DATA:image/png;base64,iVBORw0KGgo=}}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-uppercase-scheme#write:latex": {
+      "key": "5b83e3f9c5d320c1",
+      "exit": 0,
+      "stdout": "\\pandocbounded{\\includegraphics[keepaspectratio]{DATA:image/png;base64,iVBORw0KGgo=}}\n",
+      "stderr": ""
+    },
+    "data-uri-width#e2e:beamer": {
+      "key": "6f79745b66509e97",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-width#e2e:latex": {
+      "key": "2a690da72f9c9eb8",
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    "data-uri-width#read": {
+      "key": "52f269d24f2710b7",
+      "exit": 0,
+      "stdout": "{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[{\"t\":\"Para\",\"c\":[{\"t\":\"Image\",\"c\":[[\"\",[],[[\"width\",\"50%\"]]],[],[\"data:image/png;base64,iVBORw0KGgo=\",\"\"]]}]}]}\n",
+      "stderr": ""
+    },
+    "data-uri-width#write:beamer": {
+      "key": "1cf8a6e9dac230df",
+      "exit": 0,
+      "stdout": "\\begin{frame}\n\\end{frame}\n",
+      "stderr": ""
+    },
+    "data-uri-width#write:latex": {
+      "key": "22133497fae61dc6",
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    }
+  }
+}
