@@ -1,4 +1,4 @@
-//! `\graphicspath` adds folders to the resource path, as in Pandoc 3.14
+//! `\graphicspath` adds folders to the resource path, as in Pandoc
 //! (issue #237). The document keeps the image name, and the writers that
 //! fetch images look in the working folder first, then in each added folder.
 //! The cases of `each_case_matches_the_oracle` hold the exit code and the
