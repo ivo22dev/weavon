@@ -1,6 +1,7 @@
 //! `\graphicspath` adds folders to the resource path, as in Pandoc
-//! (issue #237). The document keeps the image name, and the writers that
-//! fetch images look in the working folder first, then in each added folder.
+//! (issue #237), in a LaTeX document and in the raw TeX of Markdown. The
+//! document keeps the image name, and the writers that fetch images look in
+//! the working folder first, then in each added folder.
 //! The cases of `each_case_matches_the_oracle` hold the exit code and the
 //! output of the oracle `pandoc`.
 
@@ -22,6 +23,12 @@ fn png(width: u8) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0".to_vec();
     bytes.extend_from_slice(&[width, 0, 0, 0, 1, 8, 2, 0, 0, 0]);
     bytes
+}
+
+fn svg(width: u8) -> String {
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"2\"><rect width=\"{width}\" height=\"2\"/></svg>\n"
+    )
 }
 
 fn latex(preamble: &str) -> String {
@@ -190,6 +197,305 @@ fn a_warm_cached_build_still_finds_the_image() {
         assert_eq!(out.status.code(), Some(0), "{out:?}");
         let html = fs::read_to_string(work.0.join(output_dir).join("doc.html")).unwrap();
         assert!(html.contains("data:image/png;base64,"), "{html}");
+    }
+}
+
+#[test]
+fn docx_embeds_an_image_from_a_graphicspath_folder_of_markdown_raw_tex() {
+    let work = Work::new(
+        "markdown-docx",
+        &[
+            ("doc.md", b"\\graphicspath{{sub/}}\n\n![x](dot.png)\n"),
+            ("sub/dot.png", &png(1)),
+        ],
+    );
+    let (media, stderr) = work.docx_media(&["--compat=pandoc", "doc.md"]);
+    assert_eq!(media, vec![png(1)]);
+    assert_eq!(stderr, "");
+}
+
+#[test]
+fn a_warm_cached_markdown_build_still_finds_the_image() {
+    let work = Work::new(
+        "markdown-cache",
+        &[
+            (".git/HEAD", b""),
+            ("doc.md", b"\\graphicspath{{sub/}}\n\n![x](dot.png)\n"),
+            ("sub/dot.png", &png(1)),
+        ],
+    );
+    for output_dir in ["out1", "out2"] {
+        let out = work.run(&[
+            "build",
+            "doc.md",
+            "-t",
+            "html",
+            "--embed-resources",
+            "--output-dir",
+            output_dir,
+        ]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let html = fs::read_to_string(work.0.join(output_dir).join("doc.html")).unwrap();
+        assert!(html.contains("data:image/png;base64,"), "{html}");
+    }
+}
+
+const SVG_4: &str = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjIiPjxyZWN0IHdpZHRoPSI0IiBoZWlnaHQ9IjIiLz48L3N2Zz4K";
+const SVG_8: &str = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjIiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjIiLz48L3N2Zz4K";
+const MISSING: &str = "dot.svg";
+
+type MarkdownCase<'a> = (&'a [&'a str], &'a str, &'a [(&'a str, u8)], &'a str);
+
+#[test]
+fn markdown_raw_tex_cases_match_the_oracle() {
+    let cases: &[MarkdownCase] = &[
+        (
+            &[],
+            "\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "Text \\graphicspath{{sub/}} more ![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "- \\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "Hi[^1]\n\n[^1]: \\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "<div>\n\\graphicspath{{sub/}}\n</div>\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "![x](dot.svg)\n\n\\graphicspath{{sub/}}\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "\\begin{figure}\n\\graphicspath{{sub/}}\n\\end{figure}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "\\newcommand{\\gp}{\\graphicspath{{sub/}}}\n\\gp\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "\\newcommand{\\gp}{\\graphicspath{{sub/}}}\n\n\\gp\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &["-f", "markdown-latex_macros"],
+            "\\newcommand{\\gp}{\\graphicspath{{sub/}}}\n\\gp\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &["-f", "markdown-latex_macros"],
+            "\\newcommand{\\gp}{\\graphicspath{{sub/}}}\n\n\\gp\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "\\newcommand{\\gp}{\\graphicspath{{sub/}}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "\\newcommand{\\gp}{\\graphicspath{{sub/}}}\n\ntext \\gp\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "% \\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "---\nheader-includes: \\graphicspath{{sub/}}\n---\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "[a \\graphicspath{{sub/}}]{.c}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "```\n\\graphicspath{{sub/}}\n```\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "`\\graphicspath{{sub/}}`\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "```{=tex}\n\\graphicspath{{sub/}}\n```\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "`\\graphicspath{{sub/}}`{=tex} ![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "```{=latex}\n\\graphicspath{{sub/}}\n```\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "<!-- \\graphicspath{{sub/}} -->\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &["-f", "markdown-raw_tex"],
+            "\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &["-f", "markdown_strict+raw_tex"],
+            "\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &["-f", "markdown_mmd"],
+            "\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &["-f", "gfm"],
+            "\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &["-f", "commonmark"],
+            "\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "\\graphicspath{{a/}}\n\\graphicspath{{b/}{c/}}\n\n![x](dot.svg)\n",
+            &[("b/dot.svg", 4), ("c/dot.svg", 8)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("dot.svg", 8), ("sub/dot.svg", 4)],
+            SVG_8,
+        ),
+        (
+            &["--resource-path=nope"],
+            "\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "\\graphicspath{%\n{sub/}%\n}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "\\graphicspath{{sub}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "\\graphicspath{}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "\\graphicspath{sub/}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+        (
+            &[],
+            "\\graphicspath{{a/}x}\n\n\\graphicspath{{sub/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            SVG_4,
+        ),
+        (
+            &[],
+            "\\graphicspath{{s{u}b/}}\n\n![x](dot.svg)\n",
+            &[("sub/dot.svg", 4)],
+            MISSING,
+        ),
+    ];
+    for (n, (args, input, files, src)) in cases.iter().enumerate() {
+        let files: Vec<(&str, String)> = files.iter().map(|(k, w)| (*k, svg(*w))).collect();
+        let files: Vec<(&str, &[u8])> = files.iter().map(|(k, v)| (*k, v.as_bytes())).collect();
+        let work = Work::new(&format!("markdown-{n}"), &files);
+        let args = [
+            &["--compat=pandoc"],
+            *args,
+            &["-t", "html", "--embed-resources"],
+        ]
+        .concat();
+        let out = work.run_stdin(&args, input);
+        let html = String::from_utf8_lossy(&out.stdout);
+        let actual = html
+            .split_once("src=\"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(src, _)| src);
+        let warning = if *src == MISSING {
+            "[WARNING] Could not fetch resource dot.svg\n"
+        } else {
+            ""
+        };
+        assert_eq!(
+            (
+                out.status.code(),
+                actual,
+                String::from_utf8_lossy(&out.stderr).as_ref()
+            ),
+            (Some(0), Some(*src), warning),
+            "{args:?} {input:?}"
+        );
     }
 }
 
@@ -425,6 +731,68 @@ unexpected end of input
 
  ^
 "#,
+        ),
+        (
+            &["-f", "markdown", "-t", "native"],
+            "\\graphicspath\n\n\\graphicspath{{sub/}\n",
+            &[],
+            0,
+            r#"[ Para [ Str "\\graphicspath" ]
+, Para [ Str "\\graphicspath{{sub/}" ]
+]
+"#,
+            r#""#,
+        ),
+        (
+            &["-f", "markdown", "-t", "native"],
+            "\\graphicspath{{sub/}}{x}\n\n\\graphicspath[o]{{sub/}}\n\n\\graphicspath\n{{sub/}}\n",
+            &[],
+            0,
+            r#"[ RawBlock (Format "tex") "\\graphicspath{{sub/}}"
+, Para [ Str "{x}" ]
+, Para [ Str "\\graphicspath[o]{{sub/}}" ]
+, RawBlock (Format "tex") "\\graphicspath\n{{sub/}}"
+]
+"#,
+            r#""#,
+        ),
+        (
+            &["-f", "markdown", "-t", "native"],
+            "\\graphicspath{\\x}\n\n\\graphicspath{{sub/}} \\graphicspath{x}\n\nkp \\graphicspath{sub/} mq \\graphicspath{{a/}x} zv\n",
+            &[],
+            0,
+            r#"[ Para
+    [ Str "\\graphicspath{"
+    , RawInline (Format "tex") "\\x"
+    , Str "}"
+    ]
+, RawBlock (Format "tex") "\\graphicspath{{sub/}}"
+, Para [ Str "\\graphicspath{x}" ]
+, Para
+    [ Str "kp"
+    , Space
+    , Str "\\graphicspath{sub/}"
+    , Space
+    , Str "mq"
+    , Space
+    , Str "\\graphicspath{{a/}x}"
+    , Space
+    , Str "zv"
+    ]
+]
+"#,
+            r#""#,
+        ),
+        (
+            &["-f", "markdown", "-t", "native"],
+            "\\graphicspath*{{sub/}}\n\n\\graphicspath{ {a/} {b/} }\n",
+            &[],
+            0,
+            r#"[ RawBlock (Format "tex") "\\graphicspath*{{sub/}}"
+, RawBlock (Format "tex") "\\graphicspath{ {a/} {b/} }"
+]
+"#,
+            r#""#,
         ),
     ];
     for (n, (args, input, files, code, stdout, stderr)) in cases.iter().enumerate() {

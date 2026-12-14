@@ -498,6 +498,7 @@ impl Cold<'_> {
             return Ok(None);
         };
         self.phase2_extra += 1;
+        self.keep_graphicspath(&raw, true);
         out.push(Block::raw_block(Format::new("tex"), raw));
         let line_text = if line == 0 {
             s
@@ -551,9 +552,25 @@ impl Cold<'_> {
             raw
         };
         self.phase2_extra += 1;
+        self.keep_graphicspath(&raw, true);
         out.push(Block::raw_block(Format::new("tex"), raw));
         let rest_len = line_text(j).len().saturating_sub(close_at);
         Ok(Some(self.rest_after(lines, j, rest_len, true, false, out)?))
+    }
+
+    /// Keeps the raw TeX `raw` when it can add folders to the resource path.
+    /// That is a text that holds `\graphicspath` or, with `latex_macros`, a
+    /// raw block after such a text, because a macro can expand to the command.
+    /// In a raw inline, Pandoc runs no command that a macro expands to.
+    pub(crate) fn keep_graphicspath(&mut self, raw: &str, block: bool) {
+        if self.counting {
+            return;
+        }
+        let macros = block && self.ext(Extension::LatexMacros);
+        let texts = &mut self.cold_state_mut().graphicspath_texts;
+        if raw.contains("graphicspath") || (macros && !texts.is_empty()) {
+            texts.push(raw.into());
+        }
     }
 
     /// Keeps the macro definitions of the raw TeX `raw` for the math that

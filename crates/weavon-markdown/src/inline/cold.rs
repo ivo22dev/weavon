@@ -408,6 +408,7 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
             };
             (text, raw)
         };
+        crate::block::Cold(self.p).keep_graphicspath(&raw.text, false);
         if matches!(
             raw.kind,
             RawKind::Environment { math: false } | RawKind::Command(CommandClass::Block)

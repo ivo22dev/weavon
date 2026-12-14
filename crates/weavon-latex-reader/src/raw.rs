@@ -106,6 +106,7 @@ fn raw_tex_with_letters(text: &str, at_letter: bool) -> Option<RawTex> {
                 "titleformat" => scan.title_format()?,
                 "parbox" => scan.parbox()?,
                 "write" => scan.write_stream()?,
+                "graphicspath" => scan.graphicspath()?,
                 _ if class == CommandClass::Inline => scan.known_arguments(name)?,
                 _ => scan.unknown_arguments()?,
             }
@@ -410,6 +411,28 @@ impl<'t> Scan<'t> {
         Some(())
     }
 
+    fn graphicspath(&mut self) -> Option<()> {
+        self.spaces();
+        if self.rest().starts_with('\n') {
+            self.take(1);
+        }
+        self.spaces();
+        let len = self.group_len()?;
+        let mut folders = self.rest().get(1..len - 1)?;
+        loop {
+            folders = folders.trim_start();
+            if folders.is_empty() {
+                break;
+            }
+            folders = match folders.strip_prefix('%') {
+                Some(comment) => comment.split_once('\n').map_or("", |(_, after)| after),
+                None => folders.get(closing(folders, '{', '}', false)?..)?,
+            };
+        }
+        self.take(len);
+        Some(())
+    }
+
     /// A macro definition: the name, the parameter text or options, and
     /// the groups of the body.
     fn definition(&mut self, name: &str) -> Option<()> {
@@ -684,6 +707,39 @@ impl Macros {
         }
         expanded.unwrap_or_else(|_| math.into())
     }
+}
+
+/// Reads raw TeX texts of a Markdown document in order with the LaTeX
+/// reader, as Pandoc does, and returns the folders that `\graphicspath` adds
+/// to the resource path. With `latex_macros`, a definition applies to the
+/// texts after it.
+pub fn graphicspath_folders<'t>(
+    texts: impl IntoIterator<Item = &'t str>,
+    latex_macros: bool,
+) -> Vec<Text> {
+    let mut extensions = Extensions::empty();
+    if latex_macros {
+        extensions.enable(Extension::LatexMacros);
+    }
+    let mut state = MacroState::default();
+    let mut folders = Vec::new();
+    for text in texts {
+        if text.len() > MAX_RAW_LENGTH {
+            continue;
+        }
+        let mut context = Context::pure();
+        let start = context.state.resource_path.len();
+        if let Ok(mut parser) = new_parser(text, extensions, &mut context)
+            && Cold(&mut parser)
+                .set_macro_state(std::mem::take(&mut state))
+                .is_ok()
+        {
+            let _ = Cold(&mut parser).document();
+            state = Cold(&mut parser).take_macro_state().unwrap_or_default();
+        }
+        folders.extend(context.state.resource_path.drain(start..));
+    }
+    folders
 }
 
 fn macro_extensions() -> Extensions {

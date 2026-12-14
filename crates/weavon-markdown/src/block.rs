@@ -35,6 +35,7 @@ pub(crate) struct ColdState {
     pub(crate) no_raw_end: FastHashMap<(usize, usize, bool), (usize, usize)>,
     pub(crate) no_marker_below: FastHashMap<(usize, usize, Text), (usize, usize)>,
     pub(crate) macros: weavon_latex_reader::Macros,
+    pub(crate) graphicspath_texts: Vec<Text>,
     pub(crate) spans: Option<spans::SpanState>,
 }
 
@@ -51,6 +52,7 @@ impl ColdState {
             no_raw_end: FastHashMap::default(),
             no_marker_below: FastHashMap::default(),
             macros: weavon_latex_reader::Macros::default(),
+            graphicspath_texts: Vec::new(),
             spans: None,
         }
     }

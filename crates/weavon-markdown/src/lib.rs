@@ -45,7 +45,9 @@ use std::sync::Arc;
 pub use native::{BLOCK_REF_CLASS, EMBED_CLASS, TAG_CLASS, obsidian_extensions, read_obsidian};
 
 use weavon_ast::Pandoc;
-use weavon_core::{Context, FormatId, LogMessage, Reader, ReaderOptions, Result, Sources};
+use weavon_core::{
+    Context, Extension, FormatId, LogMessage, Reader, ReaderOptions, Result, Sources,
+};
 
 /// The format names that this crate reads.
 pub const FORMATS: &[&str] = &[
@@ -124,6 +126,17 @@ fn parse(text: &str, mut parser: block::Parser, context: &mut Context) -> Result
     parser.max_table_cells = context.limits.max_table_cells;
     parser.track_spans = context.track_source_spans();
     let result = parser.parse_document(text);
+    let texts = std::mem::take(&mut block::Cold(&mut parser).cold_state_mut().graphicspath_texts);
+    if !texts.is_empty() {
+        let macros = parser.ext(Extension::LatexMacros);
+        context
+            .state
+            .resource_path
+            .extend(weavon_latex_reader::graphicspath_folders(
+                texts.iter().map(|text| &**text),
+                macros,
+            ));
+    }
     if let Ok(doc) = &result {
         context.store_spans(parser.take_span_recorder(), &doc.blocks);
     }
