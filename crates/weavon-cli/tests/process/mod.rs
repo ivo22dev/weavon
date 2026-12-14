@@ -44,15 +44,18 @@ pub(super) fn resident_mib(pid: u32) -> u64 {
     kib >> 10
 }
 
-/// Tells if the process `pid` is gone or is a zombie that its parent did not
-/// read yet.
+/// Linux keeps the first thread a zombie until each other thread is gone
+/// from the task list, and only then can the parent read it.
 #[cfg(target_os = "linux")]
-pub(super) fn ended(pid: u32) -> bool {
-    status(pid, "State").is_none_or(|state| state.starts_with(['Z', 'X']))
+pub(super) fn reapable(pid: u32) -> bool {
+    let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return true;
+    };
+    threads.count() <= 1 && status(pid, "State").is_none_or(|state| state.starts_with(['Z', 'X']))
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(super) fn ended(pid: u32) -> bool {
+pub(super) fn reapable(pid: u32) -> bool {
     let state = ps(pid, "stat=");
     state.is_empty() || state.starts_with('Z')
 }

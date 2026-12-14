@@ -257,7 +257,10 @@ impl Pool {
             respond(self.response(Outcome::MemoryStop, structured));
             return;
         }
-        let taken = self.idle.lock().ok().and_then(|mut idle| idle.pop());
+        let taken = self.idle.lock().ok().and_then(|mut idle| {
+            idle.retain_mut(Child::is_running);
+            idle.pop()
+        });
         let Some(mut child) = taken.map_or_else(|| self.start_child().ok(), Some) else {
             respond(error_response(500, structured));
             return;

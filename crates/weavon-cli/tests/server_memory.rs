@@ -391,18 +391,38 @@ fn a_request_larger_than_the_memory_limit_keeps_each_worker() {
     assert_eq!(workers(&server), before);
 }
 
-/// Waits until the process `pid` is gone or is a zombie that its parent did
-/// not read yet.
+/// Waits until the parent of the process `pid` can read its end.
 #[cfg(unix)]
 fn wait_for_end(pid: u32) {
     let started = std::time::Instant::now();
     while started.elapsed().as_secs() < 10 {
-        if process::ended(pid) {
+        if process::reapable(pid) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     panic!("the process {pid} did not end");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_conversion_after_each_idle_worker_died_gets_a_new_worker() {
+    let (server, address) = start(&[]);
+    let before = replaced_workers(&server, &[]);
+    for pid in &before {
+        let pid = nix::unistd::Pid::from_raw(i32::try_from(*pid).unwrap());
+        nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL).unwrap();
+    }
+    for pid in &before {
+        wait_for_end(*pid);
+    }
+    let (status, body) = post(
+        &address,
+        "/v1/convert?from=markdown&to=html",
+        "text/markdown",
+        b"*a*",
+    );
+    assert_eq!((status, body.as_str()), (200, "<p><em>a</em></p>\n"));
 }
 
 #[cfg(unix)]

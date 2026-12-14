@@ -149,7 +149,7 @@ fn the_child_ends_with_its_parent() {
     parent.kill().unwrap();
     parent.wait().unwrap();
     let ended = (0..250).any(|_| {
-        let ended = process::ended(child);
+        let ended = process::reapable(child);
         if !ended {
             std::thread::sleep(POLL);
         }
