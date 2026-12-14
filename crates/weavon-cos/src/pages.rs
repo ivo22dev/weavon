@@ -1,5 +1,3 @@
-//! The page tree of ISO 32000-1, 7.7.3, read from the root to one page.
-
 use std::collections::HashSet;
 
 use weavon_core::byte_source::ByteSource;
@@ -14,13 +12,14 @@ use crate::object::{CosValue, Dict, ObjId};
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct PageHandle {
-    /// The page dictionary.
+    /// The identifier of the page object.
     pub obj_id: ObjId,
     /// The position of the page, counted from 0.
     pub index: u32,
     /// The entries of the page dictionary.
     pub dict: Dict,
-    /// `/MediaBox`: lower-left x, lower-left y, upper-right x, upper-right y.
+    /// `/MediaBox` as lower-left x, lower-left y, upper-right x and
+    /// upper-right y.
     pub media_box: Option<[f64; 4]>,
     /// `/CropBox`, in the same order as `media_box`.
     pub crop_box: Option<[f64; 4]>,
@@ -32,7 +31,6 @@ pub struct PageHandle {
     pub contents: Vec<ObjId>,
 }
 
-/// The inheritable attributes of the nodes above a page.
 #[derive(Default)]
 struct Inherited {
     media_box: Option<CosValue>,
@@ -57,7 +55,6 @@ impl Inherited {
     }
 }
 
-/// The role of a node of the page tree.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Node {
     Page,
@@ -209,8 +206,6 @@ impl<S: ByteSource> CosDocument<S> {
             .filter(|&count| count <= self.limits().max_objects)
     }
 
-    /// Counts the pages under `root` by a walk of each node, for a node
-    /// with no valid `/Count`.
     fn count_leaves(&mut self, root: ObjId) -> Result<u32, CosError> {
         let mut seen = HashSet::new();
         let mut stack = vec![root];

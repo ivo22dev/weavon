@@ -1,19 +1,10 @@
-//! The tokens of ISO 32000-1, 7.2, read from a [`ByteSource`] in windows.
-
 use weavon_core::byte_source::ByteSource;
 
 use crate::error::CosError;
 
-/// The size of the first read of a cursor. A small object needs one read.
 const FIRST_READ: usize = 512;
-/// The size of the largest read of a cursor.
 const LARGEST_READ: usize = 64 << 10;
 
-/// A position in a byte source with a window of bytes after it.
-///
-/// Each read is twice as large as the one before, up to [`LARGEST_READ`],
-/// so a small object costs one small read and a large object costs few
-/// reads.
 pub(crate) struct Cursor<'s> {
     source: &'s dyn ByteSource,
     window: Vec<u8>,
@@ -86,7 +77,6 @@ impl<'s> Cursor<'s> {
     }
 }
 
-/// One token.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Token {
     Int(i64),
@@ -97,8 +87,6 @@ pub(crate) enum Token {
     ArrayClose,
     DictOpen,
     DictClose,
-    /// A run of regular characters that is not a number, for example `R`,
-    /// `obj`, `true` or `trailer`.
     Keyword(Vec<u8>),
 }
 
@@ -132,7 +120,13 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-/// Reads tokens from a cursor.
+/// The result of a backslash in a literal string, ISO 32000-1, 7.3.4.2.
+enum Escape {
+    Byte(u8),
+    LineContinuation,
+    EndOfSource,
+}
+
 pub(crate) struct Lexer<'s> {
     cursor: Cursor<'s>,
     max_token: usize,
@@ -158,7 +152,6 @@ impl<'s> Lexer<'s> {
         &mut self.cursor
     }
 
-    /// Skips white-space and comments.
     pub(crate) fn skip_space(&mut self) -> Result<(), CosError> {
         while let Some(byte) = self.cursor.peek()? {
             if is_white(byte) {
@@ -177,8 +170,6 @@ impl<'s> Lexer<'s> {
         Ok(())
     }
 
-    /// Returns the next token and its offset, or `None` at the end of the
-    /// source.
     pub(crate) fn next_token(&mut self) -> Result<Option<(u64, Token)>, CosError> {
         self.skip_space()?;
         let offset = self.cursor.offset();
@@ -290,8 +281,8 @@ impl<'s> Lexer<'s> {
                     b')'
                 }
                 b'\\' => match self.escape()? {
-                    Some(byte) => byte,
-                    None => continue,
+                    Escape::Byte(byte) => byte,
+                    Escape::LineContinuation | Escape::EndOfSource => continue,
                 },
                 b'\r' => {
                     if self.cursor.peek()? == Some(b'\n') {
@@ -305,13 +296,11 @@ impl<'s> Lexer<'s> {
         }
     }
 
-    /// Reads the escape after a backslash. Returns `None` for a line
-    /// continuation.
-    fn escape(&mut self) -> Result<Option<u8>, CosError> {
+    fn escape(&mut self) -> Result<Escape, CosError> {
         let Some(byte) = self.cursor.next_byte()? else {
-            return Ok(None);
+            return Ok(Escape::EndOfSource);
         };
-        Ok(Some(match byte {
+        Ok(Escape::Byte(match byte {
             b'n' => b'\n',
             b'r' => b'\r',
             b't' => b'\t',
@@ -334,9 +323,9 @@ impl<'s> Lexer<'s> {
                 if self.cursor.peek()? == Some(b'\n') {
                     self.cursor.bump();
                 }
-                return Ok(None);
+                return Ok(Escape::LineContinuation);
             }
-            b'\n' => return Ok(None),
+            b'\n' => return Ok(Escape::LineContinuation),
             other => other,
         }))
     }
@@ -391,8 +380,6 @@ impl<'s> Lexer<'s> {
         }
     }
 
-    /// Moves to the first byte of the data of a stream, after the end of
-    /// line that follows the `stream` keyword.
     pub(crate) fn stream_data_start(&mut self) -> Result<u64, CosError> {
         while self.cursor.peek()? == Some(b' ') {
             self.cursor.bump();
@@ -416,8 +403,6 @@ impl<'s> Lexer<'s> {
     }
 }
 
-/// Reads an integer or a real number of ISO 32000-1, 7.3.3. An integer
-/// that does not fit in `i64` becomes a real number.
 fn number(text: &[u8]) -> Result<Token, CosError> {
     let digits = text
         .strip_prefix(b"+")

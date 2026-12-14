@@ -1,5 +1,3 @@
-//! Hostile input: compression bombs, cycles, encryption and limits.
-
 use weavon_cos::{CosDocument, CosErrorKind, CosLimits, CosValue};
 
 use crate::fixture::{Pdf, Row, id, open, zlib};
@@ -35,14 +33,14 @@ fn a_prev_chain_with_a_cycle_is_a_cycle_error() {
     pdf.object(1, "(one)");
     let rows = pdf.rows();
     let first = pdf.here();
-    // The first section names the second section as its /Prev.
     let second = first + 200;
     let table = format!(
         "xref\n0 2\n0000000000 65535 f\r\n{:010} 00000 n\r\ntrailer\n<< /Size 2 /Prev {second} >>\n",
         pdf.offsets[&1]
     );
     pdf.bytes.extend_from_slice(table.as_bytes());
-    pdf.bytes.resize((pdf.base + second) as usize, b' ');
+    pdf.bytes
+        .resize((pdf.header_offset + second) as usize, b' ');
     pdf.table(&rows, &format!("/Size 2 /Prev {first}"));
     let error = CosDocument::open_bytes(&pdf.bytes, CosLimits::default())
         .err()

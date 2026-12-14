@@ -1,6 +1,3 @@
-//! The incremental writer on files with a table and with a
-//! cross-reference stream.
-
 use weavon_core::revision::Sha256Digest;
 use weavon_cos::{
     CosErrorKind, CosLimits, CosValue, Dict, IncrementalOutput, IncrementalWriter, ObjId, XrefKind,
@@ -19,7 +16,6 @@ fn text(value: &str) -> CosValue {
     CosValue::String(value.as_bytes().to_vec())
 }
 
-/// The one-page file with a cross-reference stream.
 fn with_xref_stream() -> Vec<u8> {
     let mut pdf = one_page();
     let rows = pdf.rows();
@@ -32,8 +28,6 @@ fn with_xref_stream() -> Vec<u8> {
     pdf.bytes
 }
 
-/// Changes object 3, adds a compressed stream and an /Info dictionary, and
-/// deletes object 4.
 fn edit(original: &[u8]) -> (IncrementalOutput, ObjId, ObjId) {
     let mut writer = IncrementalWriter::open(original, None, CosLimits::default()).unwrap();
     let page = writer.base().get_object(id(3)).unwrap();

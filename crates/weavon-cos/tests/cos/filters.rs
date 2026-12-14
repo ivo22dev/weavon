@@ -1,5 +1,3 @@
-//! The stream filters and the predictors, read through `decode_stream`.
-
 use weavon_cos::{CosErrorKind, CosValue};
 
 use crate::fixture::{Pdf, id, open, png_encode, zlib};

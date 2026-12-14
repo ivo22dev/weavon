@@ -1,6 +1,3 @@
-//! The cross-reference sections of ISO 32000-1, 7.5.4, 7.5.5, 7.5.8 and
-//! 7.5.8.4, read on demand.
-
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -13,9 +10,7 @@ use crate::limits::CosLimits;
 use crate::object::{CosValue, Dict};
 use crate::parser::{self, Parser, RawBody};
 
-/// The size of one row of a cross-reference table.
-const ROW: u64 = 20;
-/// The window after a section in which the reader looks for `%%EOF`.
+const TABLE_ROW_BYTES: u64 = 20;
 const EOF_WINDOW: u64 = 1024;
 
 /// The form of a cross-reference section.
@@ -27,7 +22,7 @@ pub enum XrefKind {
     Stream,
 }
 
-/// One revision of a file: one cross-reference section and its trailer.
+/// One revision of a file, with one cross-reference section and its trailer.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct XrefRevision {
@@ -43,7 +38,6 @@ pub struct XrefRevision {
     pub trailer: Dict,
 }
 
-/// The place of an object that a cross-reference entry gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Entry {
     Free { next: u32, generation: u16 },
@@ -51,46 +45,48 @@ pub(crate) enum Entry {
     InStream { stream: u32, index: u32 },
 }
 
-/// The entries of one section. A hybrid section of ISO 32000-1, 7.5.8.4,
-/// has both a table and the stream of its `/XRefStm`.
 pub(crate) struct Section {
-    table: Vec<Subsection>,
+    table: Subsections<TableRows>,
     stream: Option<StreamRows>,
 }
 
-struct Subsection {
+struct Subsection<T> {
     first: u32,
     count: u32,
-    rows: TableRows,
+    rows: T,
 }
 
+/// Subsections in the order of their first object number, with no overlap,
+/// because an object has at most one entry in a section, ISO 32000-1,
+/// 7.5.8.2.
+struct Subsections<T>(Vec<Subsection<T>>);
+
 enum TableRows {
-    /// Rows of `ROW` bytes each from this offset of the source. The reader
-    /// reads a row when a caller looks up its object.
-    Fixed(u64),
-    /// Rows that are not `ROW` bytes each, read at once.
+    Fixed { start: u64 },
     Parsed(Vec<Option<Entry>>),
 }
 
-/// The decoded rows of a cross-reference stream.
 struct StreamRows {
     widths: [usize; 3],
-    /// The first object number, the count and the first row of each
-    /// subsection of `/Index`.
-    ranges: Vec<(u32, u32, usize)>,
+    /// Each subsection holds the index of its first row in `data`.
+    subsections: Subsections<usize>,
     data: Vec<u8>,
 }
 
+struct ParsedSection<T> {
+    rows: T,
+    trailer: Dict,
+    end: u64,
+}
+
 impl Section {
-    /// Returns the entry of object `number`, or `None` when the section
-    /// has no entry for it.
     pub(crate) fn entry(
         &self,
         source: &dyn ByteSource,
         number: u32,
     ) -> Result<Option<Entry>, CosError> {
-        let table = match find(&self.table, number, |sub| (sub.first, sub.count)) {
-            Some(sub) => sub.entry(source, number)?,
+        let table = match self.table.find(number) {
+            Some((rows, index)) => rows.entry(source, index)?,
             None => None,
         };
         if matches!(table, Some(Entry::InFile { .. } | Entry::InStream { .. })) {
@@ -108,39 +104,37 @@ impl Section {
     }
 }
 
-/// Sorts `ranges` by their first object number and drops the empty ones.
-/// Two ranges that overlap are an error, because an object has at most one
-/// entry in a section, 7.5.8.2.
-fn sort_ranges<T>(ranges: &mut Vec<T>, span: impl Fn(&T) -> (u32, u32)) -> Result<(), CosError> {
-    ranges.retain(|range| span(range).1 > 0);
-    ranges.sort_by_key(|range| span(range).0);
-    let overlap = ranges.windows(2).any(|pair| {
-        let (first, count) = span(&pair[0]);
-        u64::from(first) + u64::from(count) > u64::from(span(&pair[1]).0)
-    });
-    if overlap {
-        return Err(CosError::malformed(
-            "two cross-reference subsections overlap",
-        ));
+impl<T> Subsections<T> {
+    fn new(mut subsections: Vec<Subsection<T>>) -> Result<Self, CosError> {
+        subsections.retain(|sub| sub.count > 0);
+        subsections.sort_by_key(|sub| sub.first);
+        let overlap = subsections.windows(2).any(|pair| {
+            u64::from(pair[0].first) + u64::from(pair[0].count) > u64::from(pair[1].first)
+        });
+        if overlap {
+            return Err(CosError::malformed(
+                "two cross-reference subsections overlap",
+            ));
+        }
+        Ok(Subsections(subsections))
     }
-    Ok(())
+
+    /// Returns the rows of the subsection of `number` and the index of
+    /// `number` in that subsection.
+    fn find(&self, number: u32) -> Option<(&T, u32)> {
+        let after = self.0.partition_point(|sub| sub.first <= number);
+        let sub = self.0.get(after.checked_sub(1)?)?;
+        let index = number - sub.first;
+        (index < sub.count).then_some((&sub.rows, index))
+    }
 }
 
-/// Finds the range of `number` in ranges that `sort_ranges` sorted.
-fn find<T>(ranges: &[T], number: u32, span: impl Fn(&T) -> (u32, u32)) -> Option<&T> {
-    let after = ranges.partition_point(|range| span(range).0 <= number);
-    let range = ranges.get(after.checked_sub(1)?)?;
-    let (first, count) = span(range);
-    (number - first < count).then_some(range)
-}
-
-impl Subsection {
-    fn entry(&self, source: &dyn ByteSource, number: u32) -> Result<Option<Entry>, CosError> {
-        let index = number - self.first;
-        match &self.rows {
-            TableRows::Fixed(start) => {
-                let at = start + u64::from(index) * ROW;
-                let mut row = [0u8; ROW as usize];
+impl TableRows {
+    fn entry(&self, source: &dyn ByteSource, index: u32) -> Result<Option<Entry>, CosError> {
+        match self {
+            TableRows::Fixed { start } => {
+                let at = start + u64::from(index) * TABLE_ROW_BYTES;
+                let mut row = [0u8; TABLE_ROW_BYTES as usize];
                 source
                     .read_exact_at(at, &mut row)
                     .map_err(|error| CosError::from(error).at(at))?;
@@ -153,13 +147,11 @@ impl Subsection {
 
 impl StreamRows {
     fn entry(&self, number: u32) -> Result<Option<Entry>, CosError> {
-        let Some(&(first, _, row)) =
-            find(&self.ranges, number, |&(first, count, _)| (first, count))
-        else {
+        let Some((&first_row, index)) = self.subsections.find(number) else {
             return Ok(None);
         };
         let width: usize = self.widths.iter().sum();
-        let start = (row + (number - first) as usize) * width;
+        let start = (first_row + index as usize) * width;
         let Some(mut bytes) = self.data.get(start..start + width) else {
             return Err(CosError::malformed(
                 "a cross-reference stream row is missing",
@@ -201,9 +193,7 @@ fn entry_in_file(offset: u64, generation: u64) -> Result<Option<Entry>, CosError
     Ok((offset != 0).then_some(Entry::InFile { offset, generation }))
 }
 
-/// Reads one row of a table: `nnnnnnnnnn ggggg n` and an end of line of two
-/// bytes.
-fn parse_row(row: &[u8; ROW as usize]) -> Result<Option<Entry>, CosError> {
+fn parse_row(row: &[u8; TABLE_ROW_BYTES as usize]) -> Result<Option<Entry>, CosError> {
     let digits = |range: Range<usize>| {
         row[range].iter().try_fold(0u64, |value, &byte| {
             byte.is_ascii_digit()
@@ -223,26 +213,22 @@ fn parse_row(row: &[u8; ROW as usize]) -> Result<Option<Entry>, CosError> {
     }
 }
 
-/// Reads the sections of one file.
 struct Reader<'s> {
     source: &'s dyn ByteSource,
-    shift: u64,
+    header_offset: u64,
     limits: &'s CosLimits,
     entries: u64,
 }
 
-/// Reads each section from `startxref` through each `/Prev`, newest first.
-/// `shift` is the offset of the `%PDF-` header, which each offset of the
-/// file counts from.
 pub(crate) fn read_chain(
     source: &dyn ByteSource,
-    shift: u64,
+    header_offset: u64,
     startxref: u64,
     limits: &CosLimits,
 ) -> Result<(Vec<XrefRevision>, Vec<Section>), CosError> {
     let mut reader = Reader {
         source,
-        shift,
+        header_offset,
         limits,
         entries: 0,
     };
@@ -281,13 +267,16 @@ pub(crate) fn read_chain(
 impl Reader<'_> {
     fn absolute(&self, offset: u64) -> Result<u64, CosError> {
         offset
-            .checked_add(self.shift)
+            .checked_add(self.header_offset)
             .filter(|&at| at < self.source.len())
             .ok_or_else(|| CosError::malformed(format!("the offset {offset} is outside the file")))
     }
 
-    fn charge(&mut self, count: u32) -> Result<(), CosError> {
-        self.entries += u64::from(count);
+    /// Counts the entries of one subsection against `max_xref_entries`. An
+    /// empty subsection counts as one entry, so the count of subsections
+    /// has a limit too.
+    fn charge_subsection(&mut self, count: u32) -> Result<(), CosError> {
+        self.entries += u64::from(count.max(1));
         if self.entries > self.limits.max_xref_entries {
             return Err(CosError::limit(format!(
                 "the cross-reference sections have more entries than max_xref_entries, {}",
@@ -302,7 +291,11 @@ impl Reader<'_> {
         let mut lexer = Lexer::new(self.source, at, self.limits.max_token_bytes);
         let (kind, trailer, end, section) = match lexer.next_token()? {
             Some((_, token)) if token.is_keyword(b"xref") => {
-                let (table, trailer, end) = self.table(lexer)?;
+                let ParsedSection {
+                    rows: table,
+                    trailer,
+                    end,
+                } = self.table(lexer)?;
                 let stream = match trailer.get(&b"XRefStm"[..]) {
                     Some(offset) => {
                         let offset = offset
@@ -311,16 +304,16 @@ impl Reader<'_> {
                             .ok_or_else(|| {
                                 CosError::malformed("/XRefStm is not a non-negative integer")
                             })?;
-                        Some(self.stream(offset)?.0)
+                        Some(self.stream(offset)?.rows)
                     }
                     None => None,
                 };
                 (XrefKind::Table, trailer, end, Section { table, stream })
             }
             Some((_, Token::Int(_))) => {
-                let (rows, trailer, end) = self.stream(startxref)?;
+                let ParsedSection { rows, trailer, end } = self.stream(startxref)?;
                 let section = Section {
-                    table: Vec::new(),
+                    table: Subsections(Vec::new()),
                     stream: Some(rows),
                 };
                 (XrefKind::Stream, trailer, end, section)
@@ -341,7 +334,10 @@ impl Reader<'_> {
         Ok((revision, section))
     }
 
-    fn table(&mut self, mut lexer: Lexer<'_>) -> Result<(Vec<Subsection>, Dict, u64), CosError> {
+    fn table(
+        &mut self,
+        mut lexer: Lexer<'_>,
+    ) -> Result<ParsedSection<Subsections<TableRows>>, CosError> {
         let mut table = Vec::new();
         loop {
             let offset = lexer.offset();
@@ -366,9 +362,7 @@ impl Reader<'_> {
                         )
                         .at(at));
                     };
-                    // An empty subsection costs one entry, so that the
-                    // count of subsections has a limit too.
-                    self.charge(count.max(1))?;
+                    self.charge_subsection(count)?;
                     let rows = self.rows(&mut lexer, count)?;
                     table.push(Subsection { first, count, rows });
                 }
@@ -384,17 +378,20 @@ impl Reader<'_> {
         let CosValue::Dict(trailer) = parser.value()? else {
             return Err(CosError::malformed("the trailer is not a dictionary"));
         };
-        sort_ranges(&mut table, |sub| (sub.first, sub.count))?;
-        Ok((table, trailer, parser.lexer().offset()))
+        Ok(ParsedSection {
+            rows: Subsections::new(table)?,
+            trailer,
+            end: parser.lexer()?.offset(),
+        })
     }
 
     fn rows(&mut self, lexer: &mut Lexer<'_>, count: u32) -> Result<TableRows, CosError> {
         lexer.skip_space()?;
         let start = lexer.offset();
-        let end = start + u64::from(count) * ROW;
+        let end = start + u64::from(count) * TABLE_ROW_BYTES;
         if count > 0 && self.fixed_rows(lexer, start, end)? {
             lexer.seek(end);
-            return Ok(TableRows::Fixed(start));
+            return Ok(TableRows::Fixed { start });
         }
         lexer.seek(start);
         let mut rows = Vec::new();
@@ -415,28 +412,29 @@ impl Reader<'_> {
         Ok(TableRows::Parsed(rows))
     }
 
-    /// Returns `true` when the first row has the layout of `ROW` bytes and a
-    /// subsection header or `trailer` follows the last row.
     fn fixed_rows(&self, lexer: &mut Lexer<'_>, start: u64, end: u64) -> Result<bool, CosError> {
         if end > self.source.len() {
             return Ok(false);
         }
-        let mut row = [0u8; ROW as usize];
+        let mut row = [0u8; TABLE_ROW_BYTES as usize];
         self.source.read_exact_at(start, &mut row)?;
         if parse_row(&row).is_err() {
             return Ok(false);
         }
         lexer.seek(end);
         lexer.skip_space()?;
-        Ok(matches!(lexer.cursor().peek()?, Some(b'0'..=b'9' | b't')))
+        let next = lexer.cursor().peek()?;
+        Ok(next.is_some_and(|byte| byte.is_ascii_digit() || b"trailer".starts_with(&[byte])))
     }
 
-    /// Reads the cross-reference stream at `offset`. Returns its rows, its
-    /// dictionary and the offset after `endstream`.
-    fn stream(&mut self, offset: u64) -> Result<(StreamRows, Dict, u64), CosError> {
+    fn stream(&mut self, offset: u64) -> Result<ParsedSection<StreamRows>, CosError> {
         let at = self.absolute(offset)?;
         let raw = parser::read_indirect(self.source, at, self.limits)?;
-        let RawBody::Stream(dict, start) = raw.body else {
+        let RawBody::Stream {
+            dict,
+            data_start: start,
+        } = raw.body
+        else {
             return Err(CosError::malformed("the cross-reference stream is not a stream").at(at));
         };
         if dict.get(&b"Type"[..]).and_then(CosValue::as_name) != Some(b"XRef") {
@@ -457,7 +455,7 @@ impl Reader<'_> {
         let end = parser::stream_end(self.source, start, length, self.limits)?;
         let size = trailer_size(&dict, self.limits)?;
         let widths = widths(&dict)?;
-        let ranges = self.index(&dict, size)?;
+        let (subsections, rows) = self.index(&dict, size)?;
         let filters = filter::direct_filters(&dict)?;
         let max = self.limits.max_stream_bytes;
         let data = filter::decode(
@@ -465,28 +463,25 @@ impl Reader<'_> {
             &filters,
             max,
         )?;
-        let rows = ranges
-            .last()
-            .map_or(0, |&(_, count, first)| first + count as usize);
         if (data.len() as u64) < rows as u64 * widths.iter().sum::<usize>() as u64 {
             return Err(CosError::malformed(
                 "the cross-reference stream has fewer rows than its /Index",
             )
             .at(at));
         }
-        Ok((
-            StreamRows {
+        Ok(ParsedSection {
+            rows: StreamRows {
                 widths,
-                ranges,
+                subsections,
                 data,
             },
-            dict,
+            trailer: dict,
             end,
-        ))
+        })
     }
 
-    /// Reads `/Index`, or `[0 /Size]` when it is missing.
-    fn index(&mut self, dict: &Dict, size: u32) -> Result<Vec<(u32, u32, usize)>, CosError> {
+    /// Returns the subsections of `/Index` and the count of their rows.
+    fn index(&mut self, dict: &Dict, size: u32) -> Result<(Subsections<usize>, usize), CosError> {
         let pairs: Vec<u32> = match dict.get(&b"Index"[..]) {
             None => vec![0, size],
             Some(CosValue::Array(items)) if items.len() % 2 == 0 => items
@@ -496,21 +491,19 @@ impl Reader<'_> {
                 .ok_or_else(|| CosError::malformed("an /Index item is not an object number"))?,
             Some(_) => return Err(CosError::malformed("/Index is not an array of pairs")),
         };
-        let mut ranges = Vec::new();
-        let mut row = 0usize;
+        let mut subsections = Vec::new();
+        let mut rows = 0usize;
         for &[first, count] in pairs.as_chunks::<2>().0 {
             if first.checked_add(count).is_none() {
                 return Err(CosError::malformed("an /Index subsection is out of range"));
             }
-            self.charge(count.max(1))?;
-            ranges.push((first, count, row));
-            row += count as usize;
+            self.charge_subsection(count)?;
+            subsections.push(Subsection { first, count, rows });
+            rows += count as usize;
         }
-        sort_ranges(&mut ranges, |&(first, count, _)| (first, count))?;
-        Ok(ranges)
+        Ok((Subsections::new(subsections)?, rows))
     }
 
-    /// Returns the offset after the `%%EOF` line that follows `from`.
     fn revision_end(&self, from: u64) -> Result<Option<u64>, CosError> {
         let size = self.source.len().saturating_sub(from).min(EOF_WINDOW) as usize;
         let mut window = vec![0u8; size];
@@ -560,7 +553,6 @@ fn widths(dict: &Dict) -> Result<[usize; 3], CosError> {
     Ok(widths)
 }
 
-/// Returns the `/Size` of a trailer.
 pub(crate) fn trailer_size(trailer: &Dict, limits: &CosLimits) -> Result<u32, CosError> {
     let size = trailer
         .get(&b"Size"[..])

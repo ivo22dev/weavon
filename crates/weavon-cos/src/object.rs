@@ -1,5 +1,3 @@
-//! The objects of a PDF file, ISO 32000-1, 7.3.
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::num::NonZeroU32;
@@ -147,7 +145,7 @@ impl CosValue {
     }
 }
 
-/// A stream: its dictionary and the place of its bytes.
+/// A stream, with its dictionary and the place of its bytes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CosStream {
     /// The stream dictionary.

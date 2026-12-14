@@ -1,10 +1,7 @@
-//! The object syntax, read through `get_object`.
-
 use weavon_cos::{CosDocument, CosErrorKind, CosLimits, CosValue, Dict, StreamData};
 
 use crate::fixture::{Pdf, id, open};
 
-/// Returns a file whose object 1 has the body `body`.
 fn file_with(body: &[u8]) -> Vec<u8> {
     let mut pdf = Pdf::new();
     pdf.object(1, body);
@@ -201,7 +198,7 @@ fn offsets_count_from_the_header_after_leading_bytes() {
 #[test]
 fn offsets_that_count_from_the_first_byte_also_open() {
     let mut pdf = Pdf::with_prefix(b"junk\n");
-    pdf.base = 0;
+    pdf.header_offset = 0;
     pdf.object(1, "(absolute)");
     let rows = pdf.rows();
     pdf.table(&rows, "/Size 2");

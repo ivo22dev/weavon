@@ -1,5 +1,3 @@
-//! The page tree: inherited attributes, counts, contents and the walk.
-
 use weavon_core::locator::PageNo;
 use weavon_cos::{CosErrorKind, CosValue};
 
@@ -26,8 +24,6 @@ fn a_page_inherits_the_media_box_and_keeps_its_own_entries() {
     assert_eq!(document.page(1).unwrap_err().kind(), CosErrorKind::NotFound);
 }
 
-/// A tree with two levels: node 2 holds nodes 3 and 4, node 3 holds pages
-/// 10 and 11, node 4 holds page 12 and node 5, and node 5 holds page 13.
 fn nested(count_of_node_4: &str) -> Vec<u8> {
     let mut pdf = Pdf::new();
     pdf.object(1, "<< /Type /Catalog /Pages 2 0 R >>")

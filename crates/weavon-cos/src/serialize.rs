@@ -1,17 +1,12 @@
-//! The bytes of a value, in the syntax that the lexer reads back to the
-//! same value.
-
 use std::io::Write;
 
 use crate::error::CosError;
 use crate::object::{CosValue, ObjId};
 
-/// Writes `value`. A stream is not a value here, and the nesting of
-/// arrays and dictionaries is at most `depth`.
 pub(crate) fn write_value(
     out: &mut Vec<u8>,
     value: &CosValue,
-    depth: usize,
+    remaining_depth: usize,
 ) -> Result<(), CosError> {
     match value {
         CosValue::Null => out.extend_from_slice(b"null"),
@@ -23,23 +18,23 @@ pub(crate) fn write_value(
         CosValue::String(bytes) => write_string(out, bytes),
         CosValue::Ref(id) => write_ref(out, *id),
         CosValue::Array(items) => {
-            let depth = deeper(depth)?;
+            let remaining_depth = deeper(remaining_depth)?;
             out.push(b'[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
                     out.push(b' ');
                 }
-                write_value(out, item, depth)?;
+                write_value(out, item, remaining_depth)?;
             }
             out.push(b']');
         }
         CosValue::Dict(dict) => {
-            let depth = deeper(depth)?;
+            let remaining_depth = deeper(remaining_depth)?;
             out.extend_from_slice(b"<<");
             for (key, item) in dict {
                 write_name(out, key);
                 out.push(b' ');
-                write_value(out, item, depth)?;
+                write_value(out, item, remaining_depth)?;
             }
             out.extend_from_slice(b">>");
         }
@@ -52,8 +47,8 @@ pub(crate) fn write_value(
     Ok(())
 }
 
-fn deeper(depth: usize) -> Result<usize, CosError> {
-    depth
+fn deeper(remaining_depth: usize) -> Result<usize, CosError> {
+    remaining_depth
         .checked_sub(1)
         .ok_or_else(|| CosError::limit("a value nests deeper than max_nesting_depth"))
 }
@@ -66,9 +61,6 @@ pub(crate) fn write_ref(out: &mut Vec<u8>, id: ObjId) {
     push_display(out, id);
 }
 
-/// Writes a finite real number in the shortest form that reads back to the
-/// same value, always with a decimal point so that it reads back as a real
-/// number.
 fn write_real(out: &mut Vec<u8>, value: f64) -> Result<(), CosError> {
     if !value.is_finite() {
         return Err(CosError::malformed("a real number is not finite"));
@@ -81,8 +73,6 @@ fn write_real(out: &mut Vec<u8>, value: f64) -> Result<(), CosError> {
     Ok(())
 }
 
-/// Writes a name with a `#xx` escape for each byte that is not a regular
-/// printable character.
 pub(crate) fn write_name(out: &mut Vec<u8>, name: &[u8]) {
     out.push(b'/');
     for &byte in name {
@@ -99,8 +89,6 @@ pub(crate) fn write_name(out: &mut Vec<u8>, name: &[u8]) {
     }
 }
 
-/// Writes a literal string. The escapes keep each parenthesis, each
-/// backslash and each end-of-line byte.
 fn write_string(out: &mut Vec<u8>, bytes: &[u8]) {
     out.push(b'(');
     for &byte in bytes {

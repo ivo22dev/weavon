@@ -1,5 +1,3 @@
-//! An open PDF file that reads its objects on demand.
-
 use std::collections::{HashMap, VecDeque};
 
 use weavon_core::byte_source::{BoundedByteSource, ByteSource, SliceSource};
@@ -12,24 +10,23 @@ use crate::object::{CosStream, CosValue, Dict, ObjId, StreamData};
 use crate::parser::{self, Parser, RawBody};
 use crate::xref::{self, Entry, Section, XrefKind, XrefRevision};
 
-/// The window at the start of the file in which the reader looks for
-/// `%PDF-`.
 const HEADER_WINDOW: u64 = 1024;
-/// The window at the end of the file in which the reader looks for
-/// `startxref`.
 const TAIL_WINDOW: u64 = 4096;
-/// The largest number of decoded object streams in the cache.
 const MAX_CACHED_STREAMS: usize = 64;
 
 static EMPTY: Dict = Dict::new();
 
-/// A decoded object stream, `/Type /ObjStm`, of ISO 32000-1, 7.5.7.
 struct ObjectStream {
     number: u32,
     data: Vec<u8>,
     first: u64,
-    /// The object number and the offset after `/First` of each object.
-    objects: Vec<(u32, u64)>,
+    objects: Vec<PackedObject>,
+}
+
+struct PackedObject {
+    number: u32,
+    /// The offset of the object after `/First`.
+    offset: u64,
 }
 
 /// An open PDF file.
@@ -41,15 +38,12 @@ struct ObjectStream {
 pub struct CosDocument<S> {
     source: BoundedByteSource<S>,
     limits: CosLimits,
-    /// The offset of `%PDF-`. Each offset in the file counts from it.
-    shift: u64,
+    header_offset: u64,
     revisions: Vec<XrefRevision>,
     sections: Vec<Section>,
     entries: HashMap<u32, Option<Entry>>,
     object_streams: VecDeque<ObjectStream>,
     object_stream_bytes: u64,
-    /// The objects that the document reads now, to find a `/Length` that
-    /// refers back to its own stream.
     loading: Vec<ObjId>,
 }
 
@@ -85,11 +79,11 @@ impl<S: ByteSource> CosDocument<S> {
         let source = BoundedByteSource::new(source, limits.max_read_bytes);
         let header = find_header(&source)?;
         let startxref = find_startxref(&source)?;
-        let (shift, (revisions, sections)) =
+        let (header_offset, (revisions, sections)) =
             match xref::read_chain(&source, header, startxref, &limits) {
                 Ok(chain) => (header, chain),
-                // Some writers count the offsets from the first byte of the
-                // file and not from the header.
+                // ISO 32000-1, 7.5.4, counts each offset from the first byte
+                // of the file.
                 Err(error) if header > 0 && error.kind() == CosErrorKind::Malformed => (
                     0,
                     xref::read_chain(&source, 0, startxref, &limits).map_err(|_| error)?,
@@ -99,7 +93,7 @@ impl<S: ByteSource> CosDocument<S> {
         let document = CosDocument {
             source,
             limits,
-            shift,
+            header_offset,
             revisions,
             sections,
             entries: HashMap::new(),
@@ -146,12 +140,10 @@ impl<S: ByteSource> CosDocument<S> {
         self.limits.max_read_bytes - self.source.remaining()
     }
 
-    pub(crate) fn shift(&self) -> u64 {
-        self.shift
+    pub(crate) fn header_offset(&self) -> u64 {
+        self.header_offset
     }
 
-    /// Returns the entry of object `number` in the newest revision that
-    /// has one.
     pub(crate) fn entry(&mut self, number: u32) -> Result<Option<Entry>, CosError> {
         if let Some(&entry) = self.entries.get(&number) {
             return Ok(entry);
@@ -272,7 +264,6 @@ impl<S: ByteSource> CosDocument<S> {
         filter::decode(self.raw_bytes(stream, limit)?, &filters, limit)
     }
 
-    /// Resolves a value and, when it is an array, each of its items.
     fn resolve_items(&mut self, value: Option<&CosValue>) -> Result<Option<CosValue>, CosError> {
         let Some(value) = value else {
             return Ok(None);
@@ -303,7 +294,7 @@ impl<S: ByteSource> CosDocument<S> {
     }
 
     fn load_at(&mut self, offset: u64, id: ObjId) -> Result<CosValue, CosError> {
-        let at = offset.checked_add(self.shift).ok_or_else(|| {
+        let at = offset.checked_add(self.header_offset).ok_or_else(|| {
             CosError::malformed(format!("the offset of object {id} is outside the file"))
         })?;
         let raw = parser::read_indirect(&self.source, at, &self.limits)?;
@@ -316,7 +307,7 @@ impl<S: ByteSource> CosDocument<S> {
         }
         let (dict, start) = match raw.body {
             RawBody::Value(value) => return Ok(value),
-            RawBody::Stream(dict, start) => (dict, start),
+            RawBody::Stream { dict, data_start } => (dict, data_start),
         };
         let length = match dict.get(&b"Length"[..]) {
             Some(CosValue::Ref(length)) => self.get_object(*length)?,
@@ -356,13 +347,13 @@ impl<S: ByteSource> CosDocument<S> {
                 "the document has no object {id}"
             )));
         };
-        let wanted = |&&(number, _): &&(u32, u64)| number == id.number();
+        let wanted = |object: &&PackedObject| object.number == id.number();
         let offset = usize::try_from(index)
             .ok()
             .and_then(|index| object_stream.objects.get(index))
             .filter(wanted)
             .or_else(|| object_stream.objects.iter().find(wanted))
-            .map(|&(_, offset)| offset)
+            .map(|object| object.offset)
             .ok_or_else(|| {
                 CosError::not_found(format!("object stream {stream} has no object {id}"))
             })?;
@@ -431,9 +422,12 @@ impl<S: ByteSource> CosDocument<S> {
                 }
                 .ok_or_else(|| invalid("has a header that is not pairs of integers"))?;
             }
-            let object = u32::try_from(pair[0])
+            let number = u32::try_from(pair[0])
                 .map_err(|_| invalid("names an object number out of range"))?;
-            objects.push((object, pair[1]));
+            objects.push(PackedObject {
+                number,
+                offset: pair[1],
+            });
         }
         Ok(ObjectStream {
             number,

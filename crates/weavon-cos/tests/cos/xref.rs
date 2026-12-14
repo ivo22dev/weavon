@@ -1,6 +1,3 @@
-//! Cross-reference tables, streams, hybrid files, object streams and
-//! revision chains.
-
 use weavon_cos::{CosDocument, CosErrorKind, CosValue, XrefKind};
 
 use crate::fixture::{Pdf, Row, Rows, classic, id, limits, open, zlib};
@@ -45,8 +42,6 @@ fn a_reference_with_the_wrong_generation_is_not_found() {
     );
 }
 
-/// Three revisions: object 1 changes twice, object 2 becomes free and
-/// object 3 is new in the last revision.
 fn three_revisions() -> (Vec<u8>, [u64; 3], [u64; 3]) {
     let mut pdf = Pdf::new();
     pdf.object(1, "(first)").object(2, "(two)");
@@ -206,7 +201,6 @@ fn a_hybrid_file_finds_packed_objects_through_its_xrefstm() {
     assert_eq!(document.get_object(id(3)).unwrap(), string("packed"));
 }
 
-/// Adds the table text `xref`, its `startxref` and `%%EOF` to `pdf`.
 fn with_table(mut pdf: Pdf, xref: &str) -> Vec<u8> {
     let start = pdf.here();
     pdf.bytes.extend_from_slice(xref.as_bytes());
@@ -252,6 +246,52 @@ fn subsections_that_overlap_are_malformed() {
         "xref\n0 2\n0000000000 65535 f\r\n{offset:010} 00000 n\r\n1 1\n{offset:010} 00000 n\r\ntrailer\n<< /Size 2 >>\n"
     );
     let error = CosDocument::open_bytes(&with_table(pdf, &xref), Default::default())
+        .err()
+        .unwrap();
+    assert_eq!(error.kind(), CosErrorKind::Malformed);
+}
+
+/// A file with a cross-reference stream whose `/Index` lists object 3
+/// before objects 0 to 2. With `cut`, the stream data has no row for
+/// object 2.
+fn index_out_of_order(cut: bool) -> Vec<u8> {
+    let mut pdf = Pdf::new();
+    pdf.object(1, "(one)").object(2, "(two)");
+    let start = pdf.here();
+    let row = |kind: u8, field: u64, generation: u16| {
+        let mut row = vec![kind];
+        row.extend_from_slice(&field.to_be_bytes()[5..]);
+        row.extend_from_slice(&generation.to_be_bytes());
+        row
+    };
+    let mut data = [
+        row(1, start, 0),
+        row(0, 0, 65535),
+        row(1, pdf.offsets[&1], 0),
+        row(1, pdf.offsets[&2], 0),
+    ]
+    .concat();
+    if cut {
+        data.truncate(data.len() - 6);
+    }
+    pdf.stream(3, "/Type /XRef /Size 4 /W [1 3 2] /Index [3 1 0 3]", &data);
+    pdf.bytes
+        .extend_from_slice(format!("startxref\n{start}\n%%EOF\n").as_bytes());
+    pdf.bytes
+}
+
+#[test]
+fn an_index_out_of_order_gives_each_object() {
+    let bytes = index_out_of_order(false);
+    let mut document = open(&bytes);
+    assert_eq!(document.get_object(id(1)).unwrap(), string("one"));
+    assert_eq!(document.get_object(id(2)).unwrap(), string("two"));
+}
+
+#[test]
+fn an_index_out_of_order_with_a_missing_row_is_malformed() {
+    let bytes = index_out_of_order(true);
+    let error = CosDocument::open_bytes(&bytes, Default::default())
         .err()
         .unwrap();
     assert_eq!(error.kind(), CosErrorKind::Malformed);

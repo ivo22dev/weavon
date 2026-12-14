@@ -1,6 +1,3 @@
-//! A large file opens and gives a late page with a small part of its
-//! bytes read.
-
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10,7 +7,6 @@ use weavon_cos::{CosDocument, CosErrorKind, CosLimits, CosValue};
 
 use crate::fixture::{Pdf, id};
 
-/// A source that counts the bytes of each read.
 struct Counting<S> {
     inner: S,
     read: AtomicU64,
@@ -32,9 +28,6 @@ const PAGES: u32 = 5000;
 const FANOUT: u32 = 10;
 const PADDING: usize = 1700;
 
-/// A file of 5000 pages in a tree of 10 children for each node. Each page
-/// has a content stream of `PADDING` bytes, so the file is much larger
-/// than the read budget of the tests.
 fn large_file() -> Vec<u8> {
     let mut pdf = Pdf::new();
     let mut next = 3u32;
@@ -104,10 +97,15 @@ fn page_4999_of_a_large_file_reads_a_small_part_of_it() {
     assert_eq!(same.obj_id, page.obj_id);
     let read = document.bytes_read();
     assert!(read < budget, "the reads took {read} bytes");
-    // The table has a row of fixed width for each of the 10003 objects,
-    // so a reader that reads the whole table fails this bound.
+    let size = document
+        .trailer()
+        .get(&b"Size"[..])
+        .unwrap()
+        .as_i64()
+        .unwrap();
+    let half_of_the_table = size as u64 * 20 / 2;
     assert!(
-        read < 96 << 10,
+        read < half_of_the_table,
         "the reads took {read} of {} bytes",
         bytes.len()
     );

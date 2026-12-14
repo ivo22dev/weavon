@@ -1,5 +1,3 @@
-//! The object syntax of ISO 32000-1, 7.3 and 7.3.10, without recursion.
-
 use std::collections::VecDeque;
 
 use weavon_core::byte_source::ByteSource;
@@ -9,18 +7,14 @@ use crate::lexer::{Lexer, Token};
 use crate::limits::CosLimits;
 use crate::object::{CosValue, Dict, ObjId};
 
-/// An open array or dictionary.
 enum Frame {
     Array(Vec<CosValue>),
     Dict(Dict, Option<Vec<u8>>),
 }
 
-/// Reads values from a lexer, with two tokens of look-ahead for `N G R`.
 pub(crate) struct Parser<'s> {
     lexer: Lexer<'s>,
     peeked: VecDeque<(u64, Token)>,
-    /// The error of a look-ahead read. The parser returns it when the
-    /// caller reads the token at its place.
     peek_error: Option<CosError>,
     max_depth: usize,
     max_dict: usize,
@@ -43,9 +37,20 @@ impl<'s> Parser<'s> {
         }
     }
 
-    /// Returns the lexer. The caller must have read each peeked token.
-    pub(crate) fn lexer(&mut self) -> &mut Lexer<'s> {
-        &mut self.lexer
+    /// Returns the lexer at the end of the last token that the caller read.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::CosErrorKind::Malformed`] when the parser has read tokens
+    /// ahead that the caller has not read.
+    pub(crate) fn lexer(&mut self) -> Result<&mut Lexer<'s>, CosError> {
+        if self.peeked.is_empty() && self.peek_error.is_none() {
+            Ok(&mut self.lexer)
+        } else {
+            Err(CosError::malformed(
+                "the parser holds tokens that the caller has not read",
+            ))
+        }
     }
 
     pub(crate) fn next_token(&mut self) -> Result<Option<(u64, Token)>, CosError> {
@@ -69,7 +74,6 @@ impl<'s> Parser<'s> {
         self.peeked.get(index).map(|(_, token)| token)
     }
 
-    /// Reads the next token and checks that it is `keyword`.
     pub(crate) fn expect_keyword(&mut self, keyword: &[u8]) -> Result<u64, CosError> {
         let offset = self.lexer.offset();
         match self.next_token()? {
@@ -87,7 +91,6 @@ impl<'s> Parser<'s> {
         }
     }
 
-    /// Reads a non-negative integer that fits in `T`.
     pub(crate) fn expect_uint<T: TryFrom<i64>>(&mut self, what: &str) -> Result<T, CosError> {
         let offset = self.lexer.offset();
         match self.next_token()? {
@@ -98,7 +101,6 @@ impl<'s> Parser<'s> {
         }
     }
 
-    /// Reads `N G obj` and returns the identifier.
     pub(crate) fn object_header(&mut self) -> Result<ObjId, CosError> {
         let offset = self.lexer.offset();
         let number: u32 = self.expect_uint("an object number")?;
@@ -108,7 +110,6 @@ impl<'s> Parser<'s> {
             .ok_or_else(|| CosError::malformed("an indirect object has the number 0").at(offset))
     }
 
-    /// Reads one value.
     pub(crate) fn value(&mut self) -> Result<CosValue, CosError> {
         let mut stack: Vec<Frame> = Vec::new();
         loop {
@@ -219,8 +220,6 @@ impl<'s> Parser<'s> {
     }
 }
 
-/// An indirect object as the file holds it, before the `/Length` of a
-/// stream is known.
 pub(crate) struct RawObject {
     pub(crate) id: ObjId,
     pub(crate) body: RawBody,
@@ -228,12 +227,9 @@ pub(crate) struct RawObject {
 
 pub(crate) enum RawBody {
     Value(CosValue),
-    /// A stream dictionary and the offset of the first data byte.
-    Stream(Dict, u64),
+    Stream { dict: Dict, data_start: u64 },
 }
 
-/// Reads the indirect object at `offset`: `N G obj`, the value, and the
-/// `stream` keyword of a stream.
 pub(crate) fn read_indirect(
     source: &dyn ByteSource,
     offset: u64,
@@ -241,22 +237,19 @@ pub(crate) fn read_indirect(
 ) -> Result<RawObject, CosError> {
     let mut parser = Parser::new(source, offset, limits);
     let id = parser.object_header()?;
-    // A missing `endobj` is a common fault that changes no value, so
-    // only a `stream` keyword after a dictionary matters here.
     let value = parser.value()?;
     let stream = matches!(value, CosValue::Dict(_))
         && matches!(parser.next_token(), Ok(Some((_, token))) if token.is_keyword(b"stream"));
     let body = match value {
-        CosValue::Dict(dict) if stream => {
-            RawBody::Stream(dict, parser.lexer().stream_data_start()?)
-        }
+        CosValue::Dict(dict) if stream => RawBody::Stream {
+            dict,
+            data_start: parser.lexer()?.stream_data_start()?,
+        },
         value => RawBody::Value(value),
     };
     Ok(RawObject { id, body })
 }
 
-/// Checks that `endstream` follows the `length` data bytes at `start`, and
-/// returns the offset after `endstream`.
 pub(crate) fn stream_end(
     source: &dyn ByteSource,
     start: u64,
@@ -280,7 +273,6 @@ pub(crate) fn stream_end(
     }
 }
 
-/// Reads `length` bytes at `offset`, at most `limit` bytes.
 pub(crate) fn read_range(
     source: &dyn ByteSource,
     offset: u64,

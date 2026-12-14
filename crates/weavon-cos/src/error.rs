@@ -1,5 +1,3 @@
-//! The error of each operation of the crate.
-
 use std::fmt;
 use std::io;
 
@@ -76,7 +74,6 @@ impl CosError {
         CosError::new(CosErrorKind::VerifyFailed, message)
     }
 
-    /// Sets the byte offset of the problem when the error has none yet.
     pub(crate) fn at(mut self, offset: u64) -> Self {
         self.0.offset.get_or_insert(offset);
         self

@@ -1,14 +1,9 @@
-//! The PNG and TIFF predictors of ISO 32000-1, 7.4.4.4. The output of a
-//! predictor is never larger than its input.
-
 use crate::error::CosError;
 use crate::object::{CosValue, Dict};
 
-/// The largest `/Colors` value. A DeviceN colour space has at most 32
-/// components.
+/// A DeviceN colour space has at most 32 components, ISO 32000-1, Annex C.
 const MAX_COLORS: i64 = 32;
 
-/// The shape of one row of predicted data.
 struct Rows {
     colors: usize,
     bits: usize,
@@ -17,8 +12,6 @@ struct Rows {
     pixel_bytes: usize,
 }
 
-/// Reverses the predictor of `parms` on the output of a FlateDecode or an
-/// LZWDecode filter.
 pub(crate) fn reverse(data: Vec<u8>, parms: Option<&Dict>) -> Result<Vec<u8>, CosError> {
     let Some(parms) = parms else {
         return Ok(data);
@@ -66,15 +59,14 @@ fn rows(colors: i64, bits: i64, columns: i64) -> Result<Rows, CosError> {
 }
 
 fn png(data: &[u8], rows: &Rows) -> Result<Vec<u8>, CosError> {
-    // A row is never longer than the data, so the buffers stay small.
-    let row_bytes = rows.row_bytes.min(data.len());
     let step = rows.pixel_bytes;
     let mut out = Vec::with_capacity(data.len());
-    let mut previous = vec![0u8; row_bytes];
-    for chunk in data.chunks(row_bytes + 1) {
+    let mut previous = Vec::new();
+    for chunk in data.chunks(rows.row_bytes.saturating_add(1)) {
         let Some((&kind, row)) = chunk.split_first() else {
             break;
         };
+        previous.resize(previous.len().max(row.len()), 0);
         let start = out.len();
         for (index, &byte) in row.iter().enumerate() {
             let left = index.checked_sub(step).map_or(0, |left| out[start + left]);
@@ -113,8 +105,6 @@ fn paeth(left: u8, up: u8, corner: u8) -> u8 {
     }
 }
 
-/// Reverses TIFF predictor 2: each component is the difference from the
-/// same component of the pixel on its left.
 fn tiff(mut data: Vec<u8>, rows: &Rows) -> Vec<u8> {
     if rows.row_bytes == 0 {
         return data;

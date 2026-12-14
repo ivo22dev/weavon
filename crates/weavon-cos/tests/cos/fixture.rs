@@ -1,6 +1,3 @@
-//! A PDF writer for the tests. It writes the bytes itself, so the tests
-//! do not read back the output of the crate under test.
-
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -9,7 +6,6 @@ use flate2::write::ZlibEncoder;
 use weavon_core::byte_source::SliceSource;
 use weavon_cos::{CosDocument, CosLimits, ObjId};
 
-/// One row of a cross-reference section.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Row {
     Free(u32, u16),
@@ -17,21 +13,16 @@ pub(crate) enum Row {
     Packed(u32, u32),
 }
 
-/// The encoding of the rows of a cross-reference stream.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Rows {
     Plain,
     Flate,
-    /// FlateDecode with the PNG predictor and this row filter for each
-    /// row: 1 Sub, 2 Up, 4 Paeth.
     Png(u8),
 }
 
-/// The bytes of a PDF file under construction.
 pub(crate) struct Pdf {
     pub(crate) bytes: Vec<u8>,
-    /// The offset of `%PDF-`, which each written offset counts from.
-    pub(crate) base: u64,
+    pub(crate) header_offset: u64,
     pub(crate) offsets: BTreeMap<u32, u64>,
 }
 
@@ -60,19 +51,18 @@ impl Pdf {
         Pdf::with_prefix(b"")
     }
 
-    /// Starts a file with `prefix` before `%PDF-1.7`.
     pub(crate) fn with_prefix(prefix: &[u8]) -> Self {
         let mut bytes = prefix.to_vec();
         bytes.extend_from_slice(b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n");
         Pdf {
             bytes,
-            base: prefix.len() as u64,
+            header_offset: prefix.len() as u64,
             offsets: BTreeMap::new(),
         }
     }
 
     pub(crate) fn here(&self) -> u64 {
-        self.bytes.len() as u64 - self.base
+        self.bytes.len() as u64 - self.header_offset
     }
 
     pub(crate) fn object(&mut self, number: u32, body: impl AsRef<[u8]>) -> &mut Self {
@@ -91,7 +81,6 @@ impl Pdf {
         self.object(number, body)
     }
 
-    /// Writes an object stream that holds `objects`, compressed.
     pub(crate) fn object_stream(&mut self, number: u32, objects: &[(u32, &str)]) -> &mut Self {
         let mut header = String::new();
         let mut data = String::new();
@@ -108,7 +97,6 @@ impl Pdf {
         self.stream(number, &dict, &zlib(format!("{header}{data}").as_bytes()))
     }
 
-    /// Returns a row for each written object and a free row for object 0.
     pub(crate) fn rows(&self) -> Vec<(u32, Row)> {
         let mut rows = vec![(0, Row::Free(0, 65535))];
         rows.extend(
@@ -119,8 +107,6 @@ impl Pdf {
         rows
     }
 
-    /// Writes a cross-reference table with `rows`, the trailer entries
-    /// `trailer`, `startxref` and `%%EOF`. Returns the offset of `xref`.
     pub(crate) fn table(&mut self, rows: &[(u32, Row)], trailer: &str) -> u64 {
         let start = self.here();
         self.bytes.extend_from_slice(b"xref\n");
@@ -143,8 +129,6 @@ impl Pdf {
         self.tail(start)
     }
 
-    /// Writes a cross-reference stream as object `number`, with `rows`
-    /// and a row for itself. Returns its offset.
     pub(crate) fn xref_stream(
         &mut self,
         number: u32,
@@ -220,8 +204,6 @@ pub(crate) fn paeth(left: u8, up: u8, corner: u8) -> u8 {
     }
 }
 
-/// Applies the PNG row filter `kind` to rows of `columns` bytes, with one
-/// byte for each pixel.
 pub(crate) fn png_encode(data: &[u8], columns: usize, kind: u8) -> Vec<u8> {
     let mut out = Vec::new();
     let mut previous = vec![0u8; columns];
@@ -243,7 +225,6 @@ pub(crate) fn png_encode(data: &[u8], columns: usize, kind: u8) -> Vec<u8> {
     out
 }
 
-/// A catalog, a page tree with one page and one content stream.
 pub(crate) fn one_page() -> Pdf {
     let mut pdf = Pdf::new();
     pdf.object(1, "<< /Type /Catalog /Pages 2 0 R >>")
@@ -259,7 +240,6 @@ pub(crate) fn one_page() -> Pdf {
     pdf
 }
 
-/// A one-page file with a classic table.
 pub(crate) fn classic() -> Vec<u8> {
     let mut pdf = one_page();
     let rows = pdf.rows();

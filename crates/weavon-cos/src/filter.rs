@@ -1,6 +1,3 @@
-//! The stream filters of ISO 32000-1, 7.4, with a size limit on each
-//! output.
-
 use flate2::{Decompress, FlushDecompress, Status};
 
 use crate::error::{CosError, CosErrorKind};
@@ -8,24 +5,18 @@ use crate::lexer::is_white;
 use crate::object::{CosValue, Dict};
 use crate::predictor;
 
-/// The largest number of filters on one stream.
 pub(crate) const MAX_FILTERS: usize = 8;
 
-/// One filter of a stream, with its decode parameters.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Filter {
     pub(crate) name: Vec<u8>,
     pub(crate) parms: Option<Dict>,
 }
 
-/// Returns the filters of a stream dictionary whose `/Filter` and
-/// `/DecodeParms` are direct.
 pub(crate) fn direct_filters(dict: &Dict) -> Result<Vec<Filter>, CosError> {
     filters(dict.get(&b"Filter"[..]), dict.get(&b"DecodeParms"[..]))
 }
 
-/// Returns the filters of resolved `/Filter` and `/DecodeParms` values.
-/// The items of an array must be resolved too.
 pub(crate) fn filters(
     filter: Option<&CosValue>,
     parms: Option<&CosValue>,
@@ -71,8 +62,6 @@ pub(crate) fn filters(
         .collect()
 }
 
-/// Decodes `data` with each filter in order. Each output is at most
-/// `limit` bytes.
 pub(crate) fn decode(data: Vec<u8>, filters: &[Filter], limit: u64) -> Result<Vec<u8>, CosError> {
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     if data.len() > limit {
@@ -109,15 +98,14 @@ fn stream_limit(limit: usize) -> CosError {
     ))
 }
 
-/// A byte buffer that never holds or reserves more than its limit.
-struct Output {
+struct BoundedOutput {
     bytes: Vec<u8>,
     limit: usize,
 }
 
-impl Output {
+impl BoundedOutput {
     fn new(limit: usize) -> Self {
-        Output {
+        BoundedOutput {
             bytes: Vec::new(),
             limit,
         }
@@ -152,7 +140,6 @@ impl Output {
     }
 }
 
-/// Inflates zlib data, or raw deflate data when the zlib header is missing.
 fn inflate(data: &[u8], limit: usize) -> Result<Vec<u8>, CosError> {
     match inflate_as(data, true, limit) {
         Err(error) if error.kind() == CosErrorKind::Malformed => inflate_as(data, false, limit)
@@ -164,9 +151,9 @@ fn inflate(data: &[u8], limit: usize) -> Result<Vec<u8>, CosError> {
     }
 }
 
-fn inflate_as(data: &[u8], zlib: bool, limit: usize) -> Result<Vec<u8>, CosError> {
-    let mut inflater = Decompress::new(zlib);
-    let mut out = Output::new(limit);
+fn inflate_as(data: &[u8], zlib_header: bool, limit: usize) -> Result<Vec<u8>, CosError> {
+    let mut inflater = Decompress::new(zlib_header);
+    let mut out = BoundedOutput::new(limit);
     let mut buffer = vec![0u8; 32 << 10];
     loop {
         let (read, written) = (inflater.total_in(), inflater.total_out());
@@ -189,8 +176,6 @@ fn inflate_as(data: &[u8], zlib: bool, limit: usize) -> Result<Vec<u8>, CosError
     }
 }
 
-/// One entry of the LZW table: the code of its prefix, its last byte, its
-/// first byte and its length.
 #[derive(Clone, Copy)]
 struct LzwEntry {
     prefix: u16,
@@ -212,7 +197,7 @@ fn lzw(data: &[u8], early: bool, limit: usize) -> Result<Vec<u8>, CosError> {
     });
     let mut table: Vec<LzwEntry> = roots.collect();
     table.extend([table[0]; 2]);
-    let mut out = Output::new(limit);
+    let mut out = BoundedOutput::new(limit);
     let (mut bits, mut buffer, mut width) = (0u32, 0u32, 9u32);
     let mut previous: Option<usize> = None;
     let mut bytes = data.iter();
@@ -261,7 +246,7 @@ fn lzw(data: &[u8], early: bool, limit: usize) -> Result<Vec<u8>, CosError> {
     }
 }
 
-fn emit_lzw(table: &[LzwEntry], code: usize, out: &mut Output) -> Result<(), CosError> {
+fn emit_lzw(table: &[LzwEntry], code: usize, out: &mut BoundedOutput) -> Result<(), CosError> {
     let len = usize::from(table[code].len);
     out.repeat(0, len)?;
     let end = out.bytes.len();
@@ -279,7 +264,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
 }
 
 fn ascii_hex(data: &[u8], limit: usize) -> Result<Vec<u8>, CosError> {
-    let mut out = Output::new(limit);
+    let mut out = BoundedOutput::new(limit);
     let mut high: Option<u8> = None;
     for &byte in data {
         if byte == b'>' {
@@ -303,7 +288,7 @@ fn ascii_hex(data: &[u8], limit: usize) -> Result<Vec<u8>, CosError> {
 }
 
 fn ascii85(data: &[u8], limit: usize) -> Result<Vec<u8>, CosError> {
-    let mut out = Output::new(limit);
+    let mut out = BoundedOutput::new(limit);
     let start = data
         .iter()
         .position(|&byte| !is_white(byte))
@@ -356,7 +341,7 @@ fn base85_word(group: &[u8; 5]) -> Result<[u8; 4], CosError> {
 }
 
 fn run_length(data: &[u8], limit: usize) -> Result<Vec<u8>, CosError> {
-    let mut out = Output::new(limit);
+    let mut out = BoundedOutput::new(limit);
     let mut rest = data;
     while let Some((&length, tail)) = rest.split_first() {
         let length = usize::from(length);

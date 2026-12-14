@@ -1,6 +1,3 @@
-//! The append-only incremental update of ISO 32000-1, 7.5.6, with a check
-//! of the output before the caller gets it.
-
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -17,7 +14,6 @@ use crate::object::{CosStream, CosValue, Dict, ObjId, StreamData};
 use crate::serialize::{write_name, write_value};
 use crate::xref::{self, Entry, XrefKind};
 
-/// The trailer entries that the writer computes. A caller cannot set them.
 const COMPUTED_KEYS: [&[u8]; 10] = [
     b"Size",
     b"Prev",
@@ -31,16 +27,13 @@ const COMPUTED_KEYS: [&[u8]; 10] = [
     b"DecodeParms",
 ];
 
-/// The largest offset that a row of a cross-reference table can hold.
 const MAX_TABLE_OFFSET: u64 = 9_999_999_999;
 
-/// One change to an object.
 enum Change {
     Set(ObjId, CosValue),
     Delete(ObjId),
 }
 
-/// One row of the new cross-reference section.
 #[derive(Clone, Copy)]
 enum Row {
     InUse { offset: u64, generation: u16 },
@@ -72,7 +65,7 @@ pub struct IncrementalOutput {
 /// bytes of the output, unchanged.
 ///
 /// The new cross-reference section has the form of the newest section of
-/// the original: a table with a trailer, or a cross-reference stream.
+/// the original, which is a table with a trailer or a cross-reference stream.
 pub struct IncrementalWriter<'a> {
     original: &'a [u8],
     source_sha256: Sha256Digest,
@@ -139,9 +132,9 @@ impl<'a> IncrementalWriter<'a> {
         Ok(id)
     }
 
-    /// Writes `value` as object `id`: an object of the original with its
-    /// generation, a free object with the generation of its free entry, or
-    /// a number from [`IncrementalWriter::alloc_id`].
+    /// Writes `value` as object `id`. The object `id` is an object of the
+    /// original with its generation, a free object with the generation of
+    /// its free entry, or a number from [`IncrementalWriter::alloc_id`].
     ///
     /// # Errors
     ///
@@ -214,8 +207,8 @@ impl<'a> IncrementalWriter<'a> {
     ///
     /// # Errors
     ///
-    /// [`CosErrorKind::Malformed`] for an entry that the writer computes:
-    /// `/Size`, `/Prev`, `/ID`, `/XRefStm` and the entries of a
+    /// [`CosErrorKind::Malformed`] for an entry that the writer computes,
+    /// which is `/Size`, `/Prev`, `/ID`, `/XRefStm` or an entry of a
     /// cross-reference stream.
     pub fn set_trailer_entry(&mut self, key: Vec<u8>, value: CosValue) -> Result<(), CosError> {
         if COMPUTED_KEYS.contains(&key.as_slice()) {
@@ -271,10 +264,9 @@ impl<'a> IncrementalWriter<'a> {
         }
         free_list(&deleted_ids, &mut rows);
         let id1 = sha256_parts(&[self.source_sha256.as_bytes(), &out[body_start..]]);
-        let mut trailer = self.new_trailer(&id1[..16]);
         let new_startxref = self.offset(&out)?;
-        match self.base.xref_kind() {
-            XrefKind::Table => self.write_table(&mut out, &rows, trailer)?,
+        let xref_stream = match self.base.xref_kind() {
+            XrefKind::Table => None,
             XrefKind::Stream => {
                 let id = self.alloc_id()?;
                 rows.insert(
@@ -284,9 +276,13 @@ impl<'a> IncrementalWriter<'a> {
                         generation: 0,
                     },
                 );
-                trailer.insert(b"Size".to_vec(), CosValue::Int(self.size(&rows).into()));
-                write_xref_stream(&mut out, id, &rows, trailer, limits.max_nesting_depth)?;
+                Some(id)
             }
+        };
+        let trailer = self.new_trailer(&id1[..16], &rows);
+        match xref_stream {
+            None => self.write_table(&mut out, &rows, trailer)?,
+            Some(id) => write_xref_stream(&mut out, id, &rows, trailer, limits.max_nesting_depth)?,
         }
         out.extend_from_slice(format!("startxref\n{new_startxref}\n%%EOF\n").as_bytes());
         self.verify(&out, new_startxref, &limits)?;
@@ -323,8 +319,6 @@ impl<'a> IncrementalWriter<'a> {
         }
     }
 
-    /// Returns the bytes of a stream to write. A stream of the original
-    /// keeps its bytes.
     fn stream_data<'s>(&'s self, stream: &'s CosStream) -> Result<&'s [u8], CosError> {
         match &stream.data {
             StreamData::Owned(bytes) => Ok(bytes),
@@ -338,11 +332,9 @@ impl<'a> IncrementalWriter<'a> {
         }
     }
 
-    /// Returns the offset of the end of `out`, as the cross-reference
-    /// sections of the original count it.
     fn offset(&self, out: &[u8]) -> Result<u64, CosError> {
         (out.len() as u64)
-            .checked_sub(self.base.shift())
+            .checked_sub(self.base.header_offset())
             .filter(|&offset| offset <= MAX_TABLE_OFFSET)
             .ok_or_else(|| {
                 CosError::limit("an offset of the output does not fit in a cross-reference row")
@@ -371,8 +363,7 @@ impl<'a> IncrementalWriter<'a> {
         Ok(())
     }
 
-    /// Returns the trailer of the new revision, without `/Size`.
-    fn new_trailer(&self, id1: &[u8]) -> Dict {
+    fn new_trailer(&self, id1: &[u8], rows: &BTreeMap<u32, Row>) -> Dict {
         let original = self.base.trailer();
         let id0 = match original.get(&b"ID"[..]).and_then(CosValue::as_array) {
             Some([CosValue::String(first), ..]) => first.clone(),
@@ -393,6 +384,12 @@ impl<'a> IncrementalWriter<'a> {
             .revisions()
             .first()
             .map_or(0, |revision| revision.startxref);
+        let size = rows
+            .keys()
+            .next_back()
+            .map_or(0, |&number| number.saturating_add(1))
+            .max(self.base_size);
+        trailer.insert(b"Size".to_vec(), CosValue::Int(size.into()));
         trailer.insert(b"Prev".to_vec(), CosValue::Int(prev as i64));
         trailer.insert(
             b"ID".to_vec(),
@@ -401,21 +398,12 @@ impl<'a> IncrementalWriter<'a> {
         trailer
     }
 
-    fn size(&self, rows: &BTreeMap<u32, Row>) -> u32 {
-        let last = rows
-            .keys()
-            .next_back()
-            .map_or(0, |&number| number.saturating_add(1));
-        self.base_size.max(last)
-    }
-
     fn write_table(
         &self,
         out: &mut Vec<u8>,
         rows: &BTreeMap<u32, Row>,
-        mut trailer: Dict,
+        trailer: Dict,
     ) -> Result<(), CosError> {
-        trailer.insert(b"Size".to_vec(), CosValue::Int(self.size(rows).into()));
         out.extend_from_slice(b"xref\n");
         for (first, run) in runs(rows) {
             out.extend_from_slice(format!("{first} {}\n", run.len()).as_bytes());
@@ -502,8 +490,6 @@ impl<'a> IncrementalWriter<'a> {
     }
 }
 
-/// Puts `/FlateDecode` first in `/Filter`, and `null` first in
-/// `/DecodeParms` when the stream has other filters with parameters.
 fn add_flate(dict: &mut Dict) {
     let flate = CosValue::Name(b"FlateDecode".to_vec());
     let Some(filter) = dict.remove(&b"Filter"[..]) else {
@@ -536,8 +522,6 @@ fn with_length(dict: &Dict, data: &[u8]) -> Dict {
     dict
 }
 
-/// Links object 0 and each deleted object into the free list of
-/// ISO 32000-1, 7.5.4.
 fn free_list(deleted: &[ObjId], rows: &mut BTreeMap<u32, Row>) {
     let Some(first) = deleted.first() else {
         return;
@@ -556,7 +540,6 @@ fn free_list(deleted: &[ObjId], rows: &mut BTreeMap<u32, Row>) {
     }
 }
 
-/// Returns the runs of consecutive object numbers.
 fn runs(rows: &BTreeMap<u32, Row>) -> Vec<(u32, Vec<Row>)> {
     let mut runs: Vec<(u32, Vec<Row>)> = Vec::new();
     for (&number, &row) in rows {

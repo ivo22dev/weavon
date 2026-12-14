@@ -1,5 +1,3 @@
-//! The limits that protect the reader and the writer from hostile input.
-
 /// The limits of one [`CosDocument`](crate::CosDocument).
 ///
 /// The default limits accept each normal PDF file.
@@ -25,8 +23,8 @@ pub struct CosLimits {
     pub max_dict_entries: usize,
     /// The largest number of items in one array.
     pub max_array_items: usize,
-    /// The largest size of one token, in bytes: a name, a string, a number
-    /// or a keyword.
+    /// The largest size of one token in bytes. A token is a name, a
+    /// string, a number or a keyword.
     pub max_token_bytes: usize,
     /// The largest size of one stream, in bytes, before and after each
     /// filter.

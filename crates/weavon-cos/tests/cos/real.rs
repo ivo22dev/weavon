@@ -1,5 +1,3 @@
-//! The two PDF files that the fuzz seeds of `weavon-pdf` hold.
-
 use weavon_cos::{CosLimits, CosValue, IncrementalWriter};
 
 use crate::fixture::open;
