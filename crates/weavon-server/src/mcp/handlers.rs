@@ -11,6 +11,7 @@ use weavon::fmt::{FmtOptions, format_markdown};
 use weavon::lint::{LintOptions, lint_document};
 use weavon::pipeline::{PipelineOptions, convert_bytes, read_bytes};
 use weavon::rag::{ChunkOptions, chunk_document, chunks_to_jsonl};
+use weavon::shared::block_kind_name;
 use weavon::{
     CompatMode, Context, HtmlMathMethod, Output, Result as WResult, WrapOption, WriterOptions,
     formats, render_json,
@@ -18,6 +19,7 @@ use weavon::{
 use weavon_archive::media::base64_decode;
 use weavon_core::FormatId;
 
+use super::document::comma_member;
 use super::tools::{Out, ToolError};
 use super::{Args, McpServer, binary_input, too_large};
 use crate::rpc::quote as q;
@@ -60,11 +62,34 @@ impl McpServer {
     }
 
     pub(super) fn redact_root(&self, text: &str) -> String {
-        let Some(root) = &self.root else {
-            return text.to_owned();
+        let mut text = text.to_owned();
+        let Some(root) = self
+            .root
+            .as_deref()
+            .filter(|root| !is_file_system_root(root))
+        else {
+            return text;
         };
-        let folder = weavon_data::concat2(root, std::path::MAIN_SEPARATOR_STR);
-        text.replace(&folder, "").replace(root.as_str(), ".")
+        for root in std::iter::once(root).chain(plain_root(root).as_deref()) {
+            let folder = weavon_data::concat2(root, std::path::MAIN_SEPARATOR_STR);
+            text = text.replace(&folder, "").replace(root, ".");
+        }
+        text
+    }
+
+    pub(super) fn lint_options(&self, path: Option<&str>) -> LintOptions {
+        let base_dir = match (&self.root, path) {
+            (Some(root), Some(path)) => Path::new(root)
+                .join(path)
+                .parent()
+                .map(|folder| folder.to_string_lossy().into_owned()),
+            (root, _) => root.clone(),
+        };
+        LintOptions {
+            base_dir,
+            check_local_files: self.root.is_some(),
+            ..LintOptions::default()
+        }
     }
 
     fn lockfile(&self) -> Result<String, ToolError> {
@@ -185,11 +210,7 @@ impl McpServer {
 
     pub(super) fn lint(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
         let input = self.read(a, cx)?;
-        let options = LintOptions {
-            base_dir: self.root.clone(),
-            check_local_files: self.root.is_some(),
-            ..LintOptions::default()
-        };
+        let options = self.lint_options(a.str("path"));
         let mut diagnostics = lint_document(&input.document, input.text.as_deref(), &options, cx);
         for diagnostic in &mut diagnostics {
             diagnostic.message = self.redact_root(&diagnostic.message);
@@ -204,27 +225,21 @@ impl McpServer {
         let parsed = self.parse(a.str("path"), a, cx)?;
         let doc = &parsed.doc;
         let keys: Vec<String> = doc.meta.0.keys().map(|key| q(key)).collect();
-        let address = |index| {
-            parsed
-                .address(index)
-                .map_or_else(|| "null".to_owned(), |a| q(&a))
-        };
         let mut outline = Vec::new();
         let mut parts = Vec::with_capacity(doc.blocks.len());
         for (index, block) in doc.blocks.iter().enumerate() {
+            let address = comma_member("address", parsed.address(index).as_deref());
             if let Block::Header(b) = block {
                 outline.push(format!(
-                    r#"{{"level":{},"id":{},"text":{},"address":{}}}"#,
+                    r#"{{"level":{},"id":{},"text":{}{address}}}"#,
                     b.0,
                     q(&b.1.id),
                     q(&plain(&b.2)),
-                    address(index)
                 ));
             }
             parts.push(format!(
-                r#"{{"address":{},"kind":"{}"}}"#,
-                address(index),
-                super::document::kind(block)
+                r#"{{"kind":"{}"{address}}}"#,
+                block_kind_name(block)
             ));
         }
         Ok(Out::Members(format!(
@@ -233,7 +248,7 @@ impl McpServer {
             doc.blocks.len(),
             keys.join(","),
             outline.join(","),
-            parsed.revision(),
+            parsed.revision_json(),
             parts.join(",")
         )))
     }
@@ -329,7 +344,25 @@ pub(super) fn io_error(path: &str, kind: io::ErrorKind, limit: u64) -> ToolError
         io::ErrorKind::PermissionDenied => "permission denied",
         _ => "is not a readable file",
     };
-    weavon::Error::Io(weavon_data::concat3(path, ": ", reason).into()).into()
+    ToolError::new("E_IO", weavon_data::concat3(path, ": ", reason))
+}
+
+fn is_file_system_root(root: &str) -> bool {
+    Path::new(root).parent().is_none()
+}
+
+/// Returns the form of a Windows root with no `\\?\` prefix. A message can
+/// hold either form.
+#[cfg(windows)]
+fn plain_root(root: &str) -> Option<String> {
+    root.strip_prefix(r"\\?\UNC\")
+        .map(|share| weavon_data::concat2(r"\\", share))
+        .or_else(|| root.strip_prefix(r"\\?\").map(str::to_owned))
+}
+
+#[cfg(not(windows))]
+fn plain_root(_root: &str) -> Option<String> {
+    None
 }
 
 pub(super) fn input_format(a: Args<'_>, bytes: &[u8], path: Option<&str>) -> WResult<String> {
@@ -732,6 +765,33 @@ mod tests {
     }
 
     #[test]
+    fn redact_root_keeps_a_file_system_root() {
+        let slash = McpServer::new(McpConfig {
+            root: Some("/".into()),
+            ..McpConfig::default()
+        })
+        .unwrap();
+        let text = "/etc/hosts: permission denied; see a/b";
+        assert_eq!(slash.redact_root(text), text);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn redact_root_hides_both_forms_of_a_windows_root() {
+        for (root, plain) in [
+            (r"\\?\C:\data", r"C:\data"),
+            (r"\\?\UNC\host\share", r"\\host\share"),
+        ] {
+            let server = McpServer {
+                root: Some(root.to_owned()),
+                ..McpServer::new(McpConfig::default()).unwrap()
+            };
+            let text = format!(r"{root}\a.md, {plain}\b.md, {plain}");
+            assert_eq!(server.redact_root(&text), "a.md, b.md, .", "{root}");
+        }
+    }
+
+    #[test]
     fn no_reply_names_a_host_path() {
         let dir = std::env::temp_dir().join(format!("weavon-mcp-leak-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -818,6 +878,14 @@ mod tests {
         }
         let missing = call(&server, "lint", r#"{"path":"missing.md"}"#);
         assert!(missing.contains("missing.md"), "{missing}");
+        #[cfg(unix)]
+        {
+            let locked = call(&server, "find", r#"{"path":"locked.md","query":"Locked"}"#);
+            assert!(
+                locked.contains(r#""isError":true"#) && locked.contains("permission denied"),
+                "{locked}"
+            );
+        }
         assert_eq!(
             std::fs::read_to_string(dir.join("outside.md")).unwrap(),
             "Secret.\n"

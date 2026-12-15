@@ -1,13 +1,16 @@
 use std::io::ErrorKind;
 use std::ops::Range;
+use std::path::Path;
 
-use weavon::ast::source::{NodeKind, NodePath};
-use weavon::ast::{Block, Pandoc};
-use weavon::lint::{LintOptions, lint_document};
+use weavon::ast::Pandoc;
+use weavon::ast::sort::SortCold as _;
+use weavon::ast::source::NodePath;
+use weavon::lint::lint_document;
 use weavon::pipeline::read_bytes;
 use weavon::rag::estimate_tokens;
-use weavon::{Context, Diagnostic};
-use weavon_core::revision::Sha256Digest;
+use weavon::{Context, Diagnostic, SourceMap};
+use weavon_core::locator::{BlockNo, Locator, Part};
+use weavon_core::revision::{AnalysisId, Revision, Sha256Digest};
 use weavon_core::{FormatId, PathKind};
 
 use super::handlers::{input_format, io_error, write_doc};
@@ -20,62 +23,73 @@ const DEFAULT_TOKENS: usize = 4000;
 const DEFAULT_MATCHES: usize = 20;
 const MAX_MATCH_TEXT: usize = 300;
 const INPUT_SOURCE: &str = "-";
+pub(super) const ITEMS_PER_DEADLINE_CHECK: usize = 1024;
 
 pub(super) struct Parsed {
-    pub(super) source: String,
-    pub(super) digest: Sha256Digest,
+    pub(super) revision: Revision,
     pub(super) format: String,
     pub(super) doc: Pandoc,
     pub(super) text: Option<String>,
-    spans: Vec<Option<Range<usize>>>,
+    ranges: Vec<Option<Range<usize>>>,
+    sorted_starts: Vec<(usize, usize)>,
     addressable: bool,
 }
 
 impl Parsed {
     pub(super) fn address(&self, index: usize) -> Option<String> {
-        let source = self.source.replace('%', "%25").replace('#', "%23");
-        self.addressable.then(|| format!("{source}#b{}", index + 1))
+        let block = BlockNo::new(u32::try_from(index + 1).ok()?)?;
+        let source = self.revision.source_id.as_str();
+        let locator = Locator::new(source, Part::DocBlock { block }).ok()?;
+        self.addressable.then(|| locator.to_string())
     }
 
-    pub(super) fn block_at(&self, offset: usize) -> Option<usize> {
-        self.spans
-            .iter()
-            .position(|span| span.as_ref().is_some_and(|span| span.contains(&offset)))
+    pub(super) fn block_at(&self, decoded_offset: usize) -> Option<usize> {
+        let after = self
+            .sorted_starts
+            .partition_point(|&(start, _)| start <= decoded_offset);
+        let (_, index) = *self.sorted_starts.get(after.checked_sub(1)?)?;
+        let range = self.ranges.get(index)?.as_ref()?;
+        range.contains(&decoded_offset).then_some(index)
     }
 
-    pub(super) fn revision(&self) -> String {
-        revision(&self.source, &self.digest)
+    pub(super) fn revision_json(&self) -> String {
+        revision_json(&self.revision)
     }
 
-    fn block_index(&self, address: &str) -> Result<usize, ToolError> {
-        let part = match address.split_once('#') {
-            Some((path, part)) if unescape(path) == self.source => part,
-            Some(_) => {
+    fn block_index(&self, part: &Part) -> Result<usize, ToolError> {
+        let count = self.doc.blocks.len();
+        let block = match part {
+            _ if !self.addressable => {
                 return Err(ToolError::option(weavon_data::concat3(
-                    "the address `",
-                    address,
-                    "` names another file",
+                    "a ",
+                    &self.format,
+                    " document has no block addresses; read it with no `address`",
                 )));
             }
-            None => address,
+            Part::DocBlock { block } => block.get(),
+            _ => {
+                return Err(ToolError::option(
+                    "`address` names a block, for example `b2`",
+                ));
+            }
         };
-        let number = part
-            .strip_prefix('b')
-            .filter(|digits| !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit()))
-            .and_then(|digits| digits.parse::<usize>().ok());
-        match number {
-            Some(number) if number <= self.doc.blocks.len() && self.addressable => Ok(number - 1),
+        match usize::try_from(block - 1) {
+            Ok(index) if index < count => Ok(index),
+            _ if count == 0 => Err(ToolError::option("the document has no blocks")),
             _ => Err(ToolError::option(format!(
-                "no block `{part}`: give `bN` with N from 1 to {} on a {} document",
-                self.doc.blocks.len(),
-                self.format
+                "the document has no block b{block}; its blocks are b1 to b{count}"
             ))),
         }
     }
 
     fn part_text(&self, index: usize, cx: &mut Context) -> Result<String, ToolError> {
-        let source = self.text.as_deref().zip(self.spans[index].clone());
-        if let Some(text) = source.and_then(|(text, span)| text.get(span)) {
+        let range = self.ranges.get(index).cloned().flatten();
+        if let Some(text) = self
+            .text
+            .as_deref()
+            .zip(range)
+            .and_then(|(text, range)| text.get(range))
+        {
             return Ok(text.to_owned());
         }
         let block = Pandoc {
@@ -93,15 +107,39 @@ fn markdown(doc: &Pandoc, cx: &mut Context) -> Result<String, ToolError> {
     }
 }
 
-fn revision(source: &str, digest: &Sha256Digest) -> String {
-    format!(
-        r#"{{"source":{},"source_sha256":"{digest}","analysis_id":"{ANALYSIS_ID}"}}"#,
-        q(source)
+fn revision(source: &str, bytes: &[u8]) -> Revision {
+    Revision::new(
+        source,
+        Sha256Digest::of(bytes),
+        AnalysisId::new(ANALYSIS_ID),
     )
 }
 
-fn unescape(path: &str) -> String {
-    path.replace("%23", "#").replace("%25", "%")
+/// Writes a revision with the fields of rule 3 of ADR 0012.
+fn revision_json(revision: &Revision) -> String {
+    format!(
+        r#"{{"source":{},"source_sha256":"{}","analysis_id":{}}}"#,
+        q(&revision.source_id),
+        revision.digest,
+        q(&revision.analysis.segmentation_version)
+    )
+}
+
+/// Omits a member with no value, by rule 7 of ADR 0003.
+pub(super) fn comma_member(key: &str, value: Option<&str>) -> String {
+    value.map_or_else(String::new, |value| format!(r#","{key}":{}"#, q(value)))
+}
+
+fn locate(address: &str) -> Result<Locator, ToolError> {
+    let text = if address.contains('#') {
+        address.to_owned()
+    } else {
+        weavon_data::concat2("-#", address)
+    };
+    text.parse()
+        .map_err(|error: weavon_core::locator::LocatorError| {
+            ToolError::option(format!("the address `{address}` is not valid. {error}"))
+        })
 }
 
 /// Returns a high estimate of the tokens in `text`, so that a token cap is
@@ -127,32 +165,47 @@ pub(super) fn count_tokens(text: &str) -> usize {
         .max(estimate_tokens(text))
 }
 
-fn cap_tokens(text: &str, cap: usize) -> (&str, bool) {
+#[derive(Debug, PartialEq)]
+struct Capped<'t> {
+    text: &'t str,
+    truncated: bool,
+}
+
+fn cap_tokens(text: &str, cap: usize) -> Capped<'_> {
     if count_tokens(text) <= cap {
-        return (text, false);
+        return Capped {
+            text,
+            truncated: false,
+        };
     }
-    let boundary = |mut index: usize| {
-        while !text.is_char_boundary(index) {
-            index -= 1;
-        }
-        index
+    let start = |end: usize| {
+        let end = (0..=end)
+            .rev()
+            .find(|&end| text.is_char_boundary(end))
+            .unwrap_or_default();
+        text.get(..end).unwrap_or_default()
     };
-    let mut fits = 0;
-    let mut over = boundary(text.len().min(cap.saturating_mul(4) + 4));
+    let (mut fits, mut over) = (
+        0,
+        text.len().min(cap.saturating_mul(4).saturating_add(4)) + 1,
+    );
     while over - fits > 1 {
-        let middle = boundary(fits + (over - fits) / 2);
-        if middle == fits {
-            break;
-        }
-        if count_tokens(&text[..middle]) <= cap {
+        let middle = fits + (over - fits) / 2;
+        if count_tokens(start(middle)) <= cap {
             fits = middle;
         } else {
             over = middle;
         }
     }
-    let start = &text[..fits];
-    let cut = start.rfind([' ', '\n']).map_or(start, |end| &start[..end]);
-    (cut.trim_end(), true)
+    let start = start(fits);
+    let cut = match start.rfind([' ', '\n']) {
+        Some(end) if !start[..end].trim_end().is_empty() => &start[..end],
+        _ => start,
+    };
+    Capped {
+        text: cut.trim_end(),
+        truncated: true,
+    }
 }
 
 impl McpServer {
@@ -168,31 +221,45 @@ impl McpServer {
 
     pub(super) fn read_part(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
         let address = a.str("address");
-        let named = address
-            .and_then(|address| address.split_once('#'))
-            .map(|(path, _)| unescape(path));
+        let locator = address.map(locate).transpose()?;
+        let named = locator
+            .as_ref()
+            .filter(|_| address.is_some_and(|address| address.contains('#')));
         let path = match (a.str("path"), a.str("input")) {
-            (None, None) => named.as_deref(),
+            (None, None) => named.map(Locator::path),
             (path, _) => path,
         };
         let parsed = self.parse(path, a, cx)?;
-        let (text, address) = match address {
-            Some(address) => {
-                let index = parsed.block_index(address)?;
+        if let Some(named) = named
+            && named.path() != parsed.revision.source_id
+        {
+            return Err(ToolError::option(weavon_data::concat3(
+                "the address `",
+                address.unwrap_or_default(),
+                "` names another file",
+            )));
+        }
+        let (text, address) = match &locator {
+            Some(locator) => {
+                let index = parsed.block_index(locator.part())?;
                 (parsed.part_text(index, cx)?, parsed.address(index))
             }
             None => match &parsed.text {
-                Some(text) => (text.clone(), Some(parsed.source.clone())),
-                None => (markdown(&parsed.doc, cx)?, Some(parsed.source.clone())),
+                Some(text) => (text.clone(), Some(parsed.revision.source_id.clone())),
+                None => (
+                    markdown(&parsed.doc, cx)?,
+                    Some(parsed.revision.source_id.clone()),
+                ),
             },
         };
-        let (text, truncated) = cap_tokens(&text, a.num("tokens").unwrap_or(DEFAULT_TOKENS));
+        let Capped { text, truncated } =
+            cap_tokens(&text, a.num("tokens").unwrap_or(DEFAULT_TOKENS));
         Ok(Out::Members(format!(
-            r#""text":{},"address":{},"revision":{},"tokens":{},"truncated":{truncated}"#,
+            r#""text":{},"revision":{},"tokens":{},"truncated":{truncated}{}"#,
             q(text),
-            address.as_deref().map_or_else(|| "null".to_owned(), q),
-            parsed.revision(),
+            parsed.revision_json(),
             count_tokens(text),
+            comma_member("address", address.as_deref()),
         )))
     }
 
@@ -201,11 +268,20 @@ impl McpServer {
         if query.is_empty() {
             return Err(ToolError::option("argument `query` must not be empty"));
         }
-        let path = a.need("path")?.trim_end_matches('/');
-        let path = if path.is_empty() { "." } else { path };
+        let path = a.need("path")?;
+        if Path::new(path).has_root() {
+            return Err(ToolError::option(
+                "argument `path` must be a path in the root, not an absolute path",
+            ));
+        }
+        let path = match path.trim_end_matches('/') {
+            "" => ".",
+            path => path,
+        };
         let limit = a.num("limit").unwrap_or(DEFAULT_MATCHES).max(1);
+        let case_sensitive = a.flag("case_sensitive");
         let fold = |text: &str| {
-            if a.flag("case_sensitive") {
+            if case_sensitive {
                 text.to_owned()
             } else {
                 text.to_lowercase()
@@ -213,10 +289,9 @@ impl McpServer {
         };
         let needle = fold(query);
         let max_input = cx.limits.max_input_size;
-        let full = self.full_path(path)?;
-        let files = match cx.host().path_kind(&full, false) {
-            Ok(PathKind::Directory) => self.files(path, cx)?,
-            Ok(PathKind::File) => vec![path.to_owned()],
+        let single = match cx.host().path_kind(&self.full_path(path)?, false) {
+            Ok(PathKind::Directory) => false,
+            Ok(PathKind::File) => true,
             kind => {
                 let kind = match kind {
                     Ok(PathKind::Missing) => ErrorKind::NotFound,
@@ -226,16 +301,41 @@ impl McpServer {
                 return Err(io_error(path, kind, max_input));
             }
         };
+        let mut pending = vec![path.to_owned()];
         let mut matches = Vec::new();
         let mut truncated = false;
-        let mut revision = None;
-        'files: for file in &files {
+        let mut revision = String::new();
+        'files: while let Some(file) = pending.pop() {
             cx.check_deadline()?;
-            let Ok(bytes) = self.read_file(file, cx) else {
-                continue;
+            if !single {
+                let full = self.full_path(&file)?;
+                match cx.host().path_kind(&full, false) {
+                    Ok(PathKind::Directory) => {
+                        let Ok(mut names) = cx.host().list_directory(&full) else {
+                            continue;
+                        };
+                        names.sort_cold();
+                        for name in names.iter().rev().filter(|name| !name.starts_with('.')) {
+                            pending.push(if file == "." {
+                                name.to_string()
+                            } else {
+                                weavon_data::concat3(&file, "/", name)
+                            });
+                        }
+                        continue;
+                    }
+                    Ok(PathKind::File) => {}
+                    _ => continue,
+                }
+            }
+            let bytes = match self.read_file(&file, cx) {
+                Ok(bytes) => bytes,
+                Err(error) if single => return Err(error),
+                Err(_) => continue,
             };
-            if files.len() == 1 {
-                revision = Some(self::revision(file, &Sha256Digest::of(&bytes)));
+            if single {
+                let source = self::revision(&file, &bytes);
+                revision = weavon_data::concat2(r#","revision":"#, &revision_json(&source));
             }
             let Ok(raw) = std::str::from_utf8(&bytes) else {
                 continue;
@@ -243,13 +343,16 @@ impl McpServer {
             if raw.contains('\0') || !fold(raw).contains(&needle) {
                 continue;
             }
-            let parsed = parse_bytes(Some(file), &bytes, a, cx).ok();
+            let parsed = parse_bytes(Some(&file), &bytes, a, cx).ok();
             let text = parsed
                 .as_ref()
                 .and_then(|p| p.text.as_deref())
                 .unwrap_or(raw);
             let mut offset = 0;
             for (number, line) in text.split_inclusive('\n').enumerate() {
+                if number % ITEMS_PER_DEADLINE_CHECK == 0 {
+                    cx.check_deadline()?;
+                }
                 let start = offset;
                 offset += line.len();
                 if !fold(line).contains(&needle) {
@@ -268,92 +371,74 @@ impl McpServer {
                     .find(|&end| line.is_char_boundary(end))
                     .unwrap_or_default();
                 matches.push(format!(
-                    r#"{{"address":{},"path":{},"line":{},"text":{}}}"#,
-                    address.as_deref().map_or_else(|| "null".to_owned(), q),
-                    q(file),
+                    r#"{{"path":{},"line":{},"text":{}{}}}"#,
+                    q(&file),
                     number + 1,
-                    q(&line[..end])
+                    q(&line[..end]),
+                    comma_member("address", address.as_deref()),
                 ));
             }
         }
-        let revision = revision.map_or_else(String::new, |r| format!(r#","revision":{r}"#));
         Ok(Out::Members(format!(
             r#""matches":[{}],"truncated":{truncated}{revision}"#,
             matches.join(",")
         )))
     }
 
-    fn files(&self, path: &str, cx: &mut Context) -> Result<Vec<String>, ToolError> {
-        let mut files = Vec::new();
-        let mut folders = vec![path.to_owned()];
-        while let Some(folder) = folders.pop() {
-            cx.check_deadline()?;
-            let Ok(mut names) = cx.host().list_directory(&self.full_path(&folder)?) else {
-                continue;
-            };
-            names.sort();
-            for name in names.iter().rev().filter(|name| !name.starts_with('.')) {
-                let child = if folder == "." {
-                    name.to_string()
-                } else {
-                    weavon_data::concat3(&folder, "/", name)
-                };
-                match cx.host().path_kind(&self.full_path(&child)?, false) {
-                    Ok(PathKind::Directory) => folders.push(child),
-                    Ok(PathKind::File) => files.push(child),
-                    _ => {}
-                }
-            }
-        }
-        files.sort();
-        Ok(files)
-    }
-
     pub(super) fn check(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
-        let parsed = self.parse(a.str("path"), a, cx)?;
-        let options = LintOptions {
-            base_dir: self.root.clone(),
-            check_local_files: self.root.is_some(),
-            ..LintOptions::default()
-        };
+        let path = a.str("path");
+        let parsed = self.parse(path, a, cx)?;
+        let options = self.lint_options(path);
         let diagnostics = lint_document(&parsed.doc, parsed.text.as_deref(), &options, cx);
         let findings: Vec<String> = diagnostics
             .iter()
-            .map(|diagnostic| self.finding(&parsed, diagnostic))
+            .map(|diagnostic| self.finding(&parsed, diagnostic, cx.source_map()))
             .collect();
         Ok(Out::Members(format!(
             r#""findings":[{}],"revision":{}"#,
             findings.join(","),
-            parsed.revision()
+            parsed.revision_json()
         )))
     }
 
-    fn finding(&self, parsed: &Parsed, diagnostic: &Diagnostic) -> String {
-        let block = diagnostic
+    /// A `fix` has the kind `edit` only with a `location`, by rule 11 of
+    /// ADR 0011.
+    fn finding(&self, parsed: &Parsed, diagnostic: &Diagnostic, sources: &SourceMap) -> String {
+        let address = diagnostic
             .primary
-            .and_then(|span| parsed.block_at(span.start as usize));
-        let address = block.and_then(|index| parsed.address(index));
+            .and_then(|span| parsed.block_at(span.start as usize))
+            .and_then(|index| parsed.address(index));
+        let location = diagnostic
+            .primary
+            .and_then(|span| sources.lookup_range(span))
+            .map(|range| {
+                format!(
+                    r#","location":{{"start_line":{},"start_col":{},"end_line":{},"end_col":{}}}"#,
+                    range.start.line, range.start.col, range.end.line, range.end.col
+                )
+            });
         let fix = match (&diagnostic.help, &diagnostic.suggestion) {
-            (None, None) => "null".to_owned(),
+            (None, None) => String::new(),
             (help, suggestion) => {
                 let text = help.clone().unwrap_or_else(|| {
                     weavon_data::concat3("Use `", suggestion.as_deref().unwrap_or_default(), "`.")
                 });
-                let edit = match (suggestion, diagnostic.primary) {
+                let edit = match (suggestion, &location) {
                     (Some(suggestion), Some(_)) => {
                         format!(r#","kind":"edit","replace":{}"#, q(suggestion))
                     }
                     _ => String::new(),
                 };
-                format!(r#"{{"text":{}{edit}}}"#, q(&text))
+                format!(r#","fix":{{"text":{}{edit}}}"#, q(&text))
             }
         };
         format!(
-            r#"{{"code":{},"severity":"{}","message":{},"address":{},"fix":{fix}}}"#,
+            r#"{{"code":{},"severity":"{}","message":{}{}{}{fix}}}"#,
             q(&diagnostic.code),
             diagnostic.severity.as_str(),
             q(&self.redact_root(&diagnostic.message)),
-            address.as_deref().map_or_else(|| "null".to_owned(), q),
+            comma_member("address", address.as_deref()),
+            location.unwrap_or_default(),
         )
     }
 }
@@ -380,25 +465,29 @@ pub(super) fn parse_bytes(
         false,
         cx,
     )?;
-    let spans = (0..read.document.blocks.len())
-        .map(|index| {
-            let path = NodePath::from_indices([u32::try_from(index).unwrap_or(u32::MAX)]);
-            cx.span_table().get(&path).map(|span| span.range())
-        })
-        .collect();
+    let count = read.document.blocks.len();
+    let mut ranges = Vec::with_capacity(count);
+    let mut sorted_starts = Vec::with_capacity(count);
+    for index in 0..count {
+        let path = u32::try_from(index).map(|index| NodePath::from_indices([index]));
+        let range = path
+            .ok()
+            .and_then(|path| Some(cx.span_table().get(&path)?.range()));
+        if let Some(range) = &range {
+            sorted_starts.push((range.start, index));
+        }
+        ranges.push(range);
+    }
+    sorted_starts.sort_unstable();
     Ok(Parsed {
-        source: name.unwrap_or(INPUT_SOURCE).to_owned(),
-        digest: Sha256Digest::of(bytes),
+        revision: revision(name.unwrap_or(INPUT_SOURCE), bytes),
         format,
         doc: read.document,
         text: read.text,
-        spans,
+        ranges,
+        sorted_starts,
         addressable,
     })
-}
-
-pub(super) fn kind(block: &Block) -> String {
-    format!("{:?}", NodeKind::of_block(block))
 }
 
 #[cfg(test)]
@@ -421,6 +510,21 @@ mod tests {
         root["diagnostics"][0]["message"].as_str().unwrap()
     }
 
+    fn matches(found: &Value) -> Vec<(&str, Option<&str>, u64)> {
+        found["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    m["path"].as_str().unwrap(),
+                    m.get("address").map(|address| address.as_str().unwrap()),
+                    m["line"].as_u64().unwrap(),
+                )
+            })
+            .collect()
+    }
+
     #[test]
     fn find_gives_each_matching_line_with_its_block_address() {
         let root = temp_root("find");
@@ -429,6 +533,7 @@ mod tests {
         std::fs::write(root.join("a.md"), a).unwrap();
         std::fs::write(root.join("b.txt"), "cats here\n").unwrap();
         std::fs::write(root.join("sub/c.md"), "Some cats.\n").unwrap();
+        std::fs::write(root.join("sub.md"), "More cats.\n").unwrap();
         std::fs::write(root.join(".hidden.md"), "cats\n").unwrap();
         std::fs::write(root.join("binary.md"), "cats\0\n").unwrap();
         std::fs::write(root.join("latin1.md"), b"cats \xe9\n").unwrap();
@@ -438,26 +543,14 @@ mod tests {
 
         let (failed, found) = structured(&server, "find", json!({"query": "cats", "path": "."}));
         assert!(!failed, "{found}");
-        let lines: Vec<(&str, &str, u64)> = found["matches"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| {
-                let address = m["address"].as_str().unwrap();
-                (
-                    m["path"].as_str().unwrap(),
-                    address,
-                    m["line"].as_u64().unwrap(),
-                )
-            })
-            .collect();
         assert_eq!(
-            lines,
+            matches(&found),
             [
-                ("a.md", "a.md#b2", 3),
-                ("a.md", "a.md#b2", 4),
-                ("b.txt", "b.txt#b1", 1),
-                ("sub/c.md", "sub/c.md#b1", 1)
+                ("a.md", Some("a.md#b2"), 3),
+                ("a.md", Some("a.md#b2"), 4),
+                ("b.txt", Some("b.txt#b1"), 1),
+                ("sub/c.md", Some("sub/c.md#b1"), 1),
+                ("sub.md", Some("sub.md#b1"), 1),
             ]
         );
         assert_eq!(found["matches"][0]["text"], "First line about cats.");
@@ -473,27 +566,73 @@ mod tests {
         assert_eq!(one["revision"]["source"], "a.md");
         assert_eq!(one["revision"]["source_sha256"], digest.as_str());
 
-        let (_, limited) = structured(
-            &server,
-            "find",
-            json!({"query": "cats", "path": "", "limit": 1}),
-        );
-        assert_eq!(limited["matches"].as_array().unwrap().len(), 1);
-        assert_eq!(limited["truncated"], true);
+        for (path, limit) in [("", 1), ("sub", 1), ("sub/", 1), (".", 4)] {
+            let args = json!({"query": "cats", "path": path, "limit": limit});
+            let (failed, limited) = structured(&server, "find", args);
+            assert!(!failed, "{path}: {limited}");
+            assert_eq!(
+                limited["matches"].as_array().unwrap().len(),
+                limit,
+                "{path}"
+            );
+            assert_eq!(
+                limited["truncated"],
+                path != "sub" && path != "sub/",
+                "{path}"
+            );
+        }
 
         let refusals = [
-            ("..", "permission denied"),
-            ("missing", "does not exist"),
-            ("sub/../..", "permission denied"),
+            ("..", "E_IO", "permission denied"),
+            ("missing", "E_IO", "does not exist"),
+            ("sub/../..", "E_IO", "permission denied"),
+            ("/", "E_OPTION", "not an absolute path"),
+            ("///", "E_OPTION", "not an absolute path"),
+            ("/etc", "E_OPTION", "not an absolute path"),
+            ("big.md", "E_LIMIT", "the limit that --max-input 1 sets"),
         ];
-        for (path, reason) in refusals {
+        for (path, code, reason) in refusals {
             let (failed, refused) =
                 structured(&server, "find", json!({"query": "cats", "path": path}));
             assert!(failed, "{path}: {refused}");
+            assert_eq!(refused["diagnostics"][0]["code"], code, "{path}: {refused}");
             assert!(message(&refused).ends_with(reason), "{path}: {refused}");
         }
         let (failed, empty) = structured(&server, "find", json!({"query": "", "path": "."}));
         assert!(failed, "{empty}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn find_and_edit_give_the_address_of_each_of_many_blocks() {
+        let root = temp_root("many-blocks");
+        let blocks = 20_000;
+        std::fs::write(root.join("a.md"), "x\n\n".repeat(blocks)).unwrap();
+        let server = McpServer::new(McpConfig {
+            root: Some(root.clone()),
+            ..McpConfig::default()
+        })
+        .unwrap();
+        let started = std::time::Instant::now();
+        let args = json!({"query": "x", "path": "a.md", "limit": blocks});
+        let (failed, found) = structured(&server, "find", args);
+        assert!(!failed, "{:.300}", found.to_string());
+        let found = matches(&found);
+        assert_eq!(found.len(), blocks);
+        assert_eq!(found[blocks - 1], ("a.md", Some("a.md#b20000"), 39_999));
+        let args =
+            json!({"path": "a.md", "old": "x", "new": "y", "replace_all": true, "dry_run": true});
+        let (failed, receipt) = structured(&server, "edit", args);
+        assert!(!failed, "{:.300}", receipt.to_string());
+        let changes = receipt["changes"].as_array().unwrap();
+        assert_eq!(changes.len(), blocks);
+        assert_eq!(
+            changes[blocks - 1],
+            json!({"line": 39_999, "address": "a.md#b20000"})
+        );
+        if std::env::var_os("WEAVON_TIMING").is_some() {
+            assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -503,6 +642,7 @@ mod tests {
         let words = "word ".repeat(400);
         let text = format!("# Title\n\nShort block.\n\n{words}\n");
         std::fs::write(root.join("a#1.md"), &text).unwrap();
+        std::fs::write(root.join("empty.md"), "").unwrap();
         let server = server(&root);
 
         let (failed, whole) = structured(&server, "read", json!({"path": "a#1.md", "tokens": 50}));
@@ -529,11 +669,30 @@ mod tests {
             assert_eq!(block["address"], "a%231.md#b2", "{args}");
             assert_eq!(block["truncated"], false);
         }
-        for address in ["b0", "b02", "b4", "h1", "other.md#b1"] {
-            let args = json!({"path": "a#1.md", "address": address});
+        let refusals = [
+            ("a#1.md", "b0", "Block numbers count from 1"),
+            ("a#1.md", "b02", "A number has no leading zero"),
+            ("a#1.md", "b4", "no block b4; its blocks are b1 to b3"),
+            ("a#1.md", "h1", "names a block, for example `b2`"),
+            ("a#1.md", "other.md#b1", "names another file"),
+            ("a#1.md", "#b1", "A locator has a path before the `#`"),
+            ("a#1.md", "b1\u{7}", "A locator holds no control character"),
+            (
+                "a#1.md",
+                "a%231.md#b1\n",
+                "A locator holds no control character",
+            ),
+            ("empty.md", "b1", "the document has no blocks"),
+        ];
+        for (path, address, reason) in refusals {
+            let args = json!({"path": path, "address": address});
             let (failed, refused) = structured(&server, "read", args);
             assert!(failed, "{address}: {refused}");
+            assert_eq!(refused["diagnostics"][0]["code"], "E_OPTION", "{address}");
+            assert!(message(&refused).ends_with(reason), "{address}: {refused}");
         }
+        let (failed, refused) = structured(&server, "read", json!({"address": "#b1"}));
+        assert!(failed, "{refused}");
         let (_, input) = structured(
             &server,
             "read",
@@ -545,7 +704,38 @@ mod tests {
     }
 
     #[test]
+    fn a_pdf_has_parts_with_no_address_and_read_says_so() {
+        let server = McpServer::new(McpConfig::default()).unwrap();
+        let (failed, pdf) = structured(
+            &server,
+            "convert",
+            json!({"input": "# A\n\nText.", "to": "pdf"}),
+        );
+        assert!(!failed, "{pdf}");
+        let pdf = pdf["base64"].as_str().unwrap();
+        let (failed, inspected) =
+            structured(&server, "inspect", json!({"input": pdf, "from": "pdf"}));
+        assert!(!failed, "{inspected}");
+        let parts = inspected["parts"].as_array().unwrap();
+        assert!(!parts.is_empty(), "{inspected}");
+        for part in parts {
+            assert!(part.get("address").is_none(), "{part}");
+        }
+        let args = json!({"input": pdf, "from": "pdf", "address": "b1"});
+        let (failed, refused) = structured(&server, "read", args);
+        assert!(failed, "{refused}");
+        assert_eq!(
+            message(&refused),
+            "a pdf document has no block addresses; read it with no `address`"
+        );
+    }
+
+    #[test]
     fn cap_tokens_keeps_a_start_of_the_text_within_the_cap() {
+        let cut = |text| Capped {
+            text,
+            truncated: true,
+        };
         let texts = [
             String::new(),
             "one two three".to_owned(),
@@ -554,10 +744,14 @@ mod tests {
             "東京".repeat(500),
             "a,".repeat(700),
             "🙂 x".repeat(300),
+            format!(" {}", "x".repeat(50)),
         ];
         for text in &texts {
-            for cap in [0, 1, 3, 10, 100, 5000] {
-                let (start, truncated) = cap_tokens(text, cap);
+            for cap in [0, 1, 3, 10, 100, 5000, usize::MAX] {
+                let Capped {
+                    text: start,
+                    truncated,
+                } = cap_tokens(text, cap);
                 assert!(text.starts_with(start), "{cap}");
                 assert_eq!(truncated, count_tokens(text) > cap, "{cap}");
                 if truncated {
@@ -567,7 +761,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(cap_tokens("one two three four", 3), ("one two", true));
+        assert_eq!(cap_tokens("one two three four", 3), cut("one two"));
+        assert_eq!(cap_tokens("🙂a", 3), cut("🙂"));
+        assert_eq!(cap_tokens("東aa", 2), cut("東"));
+        let spaced = format!(" {}", "x".repeat(50));
+        assert_eq!(cap_tokens(&spaced, 5), cut(&spaced[..20]));
         for (text, at_least) in [("東京都", 3), ("🙂🙂", 4), ("привет мир", 3)] {
             assert!(count_tokens(text) >= at_least, "{text}");
         }
@@ -598,8 +796,127 @@ mod tests {
         assert_eq!(finding["code"], "W005");
         assert_eq!(finding["address"], "a.md#b2");
         assert_eq!(finding["severity"], "warning");
-        assert!(finding.get("fix").is_some(), "{finding}");
         assert_eq!(checked["revision"]["source"], "a.md");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn check_finds_a_sibling_file_and_writes_an_edit_fix_only_with_a_location() {
+        let root = temp_root("check-fix");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(root.join("sub/img.png"), b"png").unwrap();
+        std::fs::write(root.join("top.png"), b"png").unwrap();
+        let text =
+            "---\nversion: 1.10\n---\n\n# Title\n\n[x](#titel) ![a](img.png) ![b](top.png)\n";
+        std::fs::write(root.join("sub/a.md"), text).unwrap();
+        let server = server(&root);
+        let (failed, checked) = structured(&server, "check", json!({"path": "sub/a.md"}));
+        assert!(!failed, "{checked}");
+        let findings = checked["findings"].as_array().unwrap();
+        let codes: Vec<&str> = findings
+            .iter()
+            .map(|f| f["code"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            codes.iter().filter(|code| **code == "W006").count(),
+            1,
+            "{checked}"
+        );
+        let missing = findings.iter().find(|f| f["code"] == "W006").unwrap();
+        assert_eq!(
+            missing["message"],
+            "the image target top.png is not a file (sub/top.png)"
+        );
+        let link = findings.iter().find(|f| f["code"] == "W005").unwrap();
+        assert_eq!(link["address"], "sub/a.md#b2");
+        assert_eq!(
+            link["location"],
+            json!({"start_line": 7, "start_col": 5, "end_line": 7, "end_col": 11})
+        );
+        assert_eq!(link["fix"]["kind"], "edit");
+        assert_eq!(link["fix"]["replace"], "#title");
+        let float = findings.iter().find(|f| f["code"] == "W010").unwrap();
+        assert!(float.get("address").is_none(), "{float}");
+        assert_eq!(float["location"]["start_line"], 2);
+        assert_eq!(float["fix"]["replace"], "\"1.10\"");
+        for finding in findings {
+            assert!(
+                !finding.as_object().unwrap().values().any(Value::is_null),
+                "{finding}"
+            );
+            if finding["fix"]["kind"] == "edit" {
+                assert!(finding.get("location").is_some(), "{finding}");
+            }
+        }
+        let (failed, linted) = structured(&server, "lint", json!({"path": "sub/a.md"}));
+        assert!(!failed, "{linted}");
+        let w006: Vec<&Value> = linted["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|d| d["code"] == "W006")
+            .collect();
+        assert_eq!(w006.len(), 1, "{linted}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_finding_with_no_location_has_no_edit_fix() {
+        let server = McpServer::new(McpConfig::default()).unwrap();
+        let mut cx = Context::pure();
+        let parsed = parse_bytes(None, b"Text.\n", crate::mcp::Args(None), &mut cx).unwrap();
+        let diagnostic = Diagnostic::warning("W005", "no target").with_suggestion("#title");
+        let finding: Value =
+            serde_json::from_str(&server.finding(&parsed, &diagnostic, cx.source_map())).unwrap();
+        assert_eq!(
+            finding,
+            json!({"code": "W005", "severity": "warning", "message": "no target", "fix": {"text": "Use `#title`."}})
+        );
+    }
+
+    #[test]
+    fn each_block_kind_has_its_name() {
+        use weavon::ast::Block;
+        use weavon::shared::block_kind_name;
+        let blocks = [
+            Block::Plain(Vec::new()),
+            Block::Para(Vec::new()),
+            Block::LineBlock(Vec::new()),
+            Block::CodeBlock(Box::default()),
+            Block::RawBlock(Box::default()),
+            Block::BlockQuote(Vec::new()),
+            Block::OrderedList(Box::default()),
+            Block::BulletList(Vec::new()),
+            Block::DefinitionList(Vec::new()),
+            Block::Header(Box::default()),
+            Block::HorizontalRule,
+            Block::Table(Box::default()),
+            Block::Figure(Box::default()),
+            Block::Div(Box::default()),
+        ];
+        let names: Vec<&str> = blocks.iter().map(block_kind_name).collect();
+        assert_eq!(
+            names,
+            [
+                "Plain",
+                "Para",
+                "LineBlock",
+                "CodeBlock",
+                "RawBlock",
+                "BlockQuote",
+                "OrderedList",
+                "BulletList",
+                "DefinitionList",
+                "Header",
+                "HorizontalRule",
+                "Table",
+                "Figure",
+                "Div"
+            ]
+        );
+        for block in &blocks {
+            let debug = format!("{:?}", weavon::ast::source::NodeKind::of_block(block));
+            assert_eq!(block_kind_name(block), debug);
+        }
     }
 }
