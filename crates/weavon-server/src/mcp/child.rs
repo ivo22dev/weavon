@@ -224,9 +224,10 @@ mod tests {
         let program = dir.join("weavon");
         let exe = std::env::current_exe().unwrap();
         let script = format!(
-            "#!/bin/sh\nexec '{}' {} a_child_that_writes_a_secret_to_standard_error\n",
+            "#!/bin/sh\nexec '{}' {} {}\n",
             exe.display(),
-            worker::WORKER_ARGUMENT
+            worker::WORKER_ARGUMENT,
+            worker::SECRET_CHILD
         );
         std::fs::write(&program, script).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();

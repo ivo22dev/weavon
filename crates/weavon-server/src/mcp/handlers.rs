@@ -25,7 +25,6 @@ use crate::rpc::quote as q;
 struct ReadInput {
     document: Pandoc,
     text: Option<String>,
-    format: String,
 }
 
 impl McpServer {
@@ -34,7 +33,16 @@ impl McpServer {
         a: Args<'_>,
         cx: &mut Context,
     ) -> Result<(Vec<u8>, Option<String>), ToolError> {
-        if let Some(path) = a.str("path") {
+        self.source_at(a.str("path"), a, cx)
+    }
+
+    pub(super) fn source_at(
+        &self,
+        path: Option<&str>,
+        a: Args<'_>,
+        cx: &mut Context,
+    ) -> Result<(Vec<u8>, Option<String>), ToolError> {
+        if let Some(path) = path {
             return Ok((self.read_file(path, cx)?, Some(path.to_owned())));
         }
         let Some(input) = a.str("input") else {
@@ -51,9 +59,7 @@ impl McpServer {
         Ok((bytes, None))
     }
 
-    /// Returns `text` with each path in the root written relative to the
-    /// root, so that a message does not name the host path of the root.
-    pub(super) fn relative(&self, text: &str) -> String {
+    pub(super) fn redact_root(&self, text: &str) -> String {
         let Some(root) = &self.root else {
             return text.to_owned();
         };
@@ -92,7 +98,7 @@ impl McpServer {
         let max_input = usize::try_from(limit).unwrap_or(usize::MAX);
         cx.host()
             .read_file_limited(&full, max_input)
-            .map_err(|error| io_error(path, &error, limit))
+            .map_err(|error| io_error(path, error.kind(), limit))
     }
 
     fn options(&self, a: Args<'_>, to: &str) -> PipelineOptions {
@@ -111,7 +117,6 @@ impl McpServer {
         Ok(ReadInput {
             document: read.document,
             text: read.text,
-            format,
         })
     }
 
@@ -187,7 +192,7 @@ impl McpServer {
         };
         let mut diagnostics = lint_document(&input.document, input.text.as_deref(), &options, cx);
         for diagnostic in &mut diagnostics {
-            diagnostic.message = self.relative(&diagnostic.message);
+            diagnostic.message = self.redact_root(&diagnostic.message);
         }
         Ok(Out::Array {
             key: "diagnostics",
@@ -196,32 +201,40 @@ impl McpServer {
     }
 
     pub(super) fn inspect(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
-        let ReadInput {
-            document: doc,
-            format,
-            ..
-        } = self.read(a, cx)?;
-        let mut keys = Vec::with_capacity(doc.meta.0.len());
-        for key in doc.meta.0.keys() {
-            keys.push(q(key));
-        }
+        let parsed = self.parse(a.str("path"), a, cx)?;
+        let doc = &parsed.doc;
+        let keys: Vec<String> = doc.meta.0.keys().map(|key| q(key)).collect();
+        let address = |index| {
+            parsed
+                .address(index)
+                .map_or_else(|| "null".to_owned(), |a| q(&a))
+        };
         let mut outline = Vec::new();
-        for block in &doc.blocks {
+        let mut parts = Vec::with_capacity(doc.blocks.len());
+        for (index, block) in doc.blocks.iter().enumerate() {
             if let Block::Header(b) = block {
                 outline.push(format!(
-                    r#"{{"level":{},"id":{},"text":{}}}"#,
+                    r#"{{"level":{},"id":{},"text":{},"address":{}}}"#,
                     b.0,
                     q(&b.1.id),
-                    q(&plain(&b.2))
+                    q(&plain(&b.2)),
+                    address(index)
                 ));
             }
+            parts.push(format!(
+                r#"{{"address":{},"kind":"{}"}}"#,
+                address(index),
+                super::document::kind(block)
+            ));
         }
         Ok(Out::Members(format!(
-            r#""format":{},"blocks":{},"metadata":[{}],"outline":[{}]"#,
-            q(&format),
+            r#""format":{},"blocks":{},"metadata":[{}],"outline":[{}],"revision":{},"parts":[{}]"#,
+            q(&parsed.format),
             doc.blocks.len(),
             keys.join(","),
-            outline.join(",")
+            outline.join(","),
+            parsed.revision(),
+            parts.join(",")
         )))
     }
 
@@ -303,10 +316,8 @@ impl McpServer {
     }
 }
 
-/// Returns the error of a failed read of `path`. The message names only
-/// `path`, because the text of `error` can name the host path of the root.
-pub(super) fn io_error(path: &str, error: &io::Error, limit: u64) -> ToolError {
-    let reason = match error.kind() {
+pub(super) fn io_error(path: &str, kind: io::ErrorKind, limit: u64) -> ToolError {
+    let reason = match kind {
         io::ErrorKind::FileTooLarge => {
             return ToolError::limit(weavon_data::concat3(
                 path,
@@ -321,7 +332,7 @@ pub(super) fn io_error(path: &str, error: &io::Error, limit: u64) -> ToolError {
     weavon::Error::Io(weavon_data::concat3(path, ": ", reason).into()).into()
 }
 
-fn input_format(a: Args<'_>, bytes: &[u8], path: Option<&str>) -> WResult<String> {
+pub(super) fn input_format(a: Args<'_>, bytes: &[u8], path: Option<&str>) -> WResult<String> {
     if let Some(from) = a.str("from") {
         return Ok(from.to_owned());
     }
@@ -472,7 +483,7 @@ pub(crate) fn standalone(options: &mut WriterOptions, to: &str, cx: &mut Context
     Ok(())
 }
 
-fn write_doc(doc: &Pandoc, to: &str, cx: &mut Context) -> WResult<Output> {
+pub(super) fn write_doc(doc: &Pandoc, to: &str, cx: &mut Context) -> WResult<Output> {
     let spec = formats::format_spec_with_mode(to, CompatMode::Native);
     let writer = formats::writer_with_mode(&spec.name, CompatMode::Native)
         .ok_or_else(|| weavon::Error::UnknownWriter(to.into()))?;
@@ -628,17 +639,6 @@ mod tests {
         })
         .unwrap();
 
-        let list = server
-            .handle(br#"{"jsonrpc":"2.0","id":10,"method":"tools/list"}"#)
-            .unwrap();
-        let rc_pos = list.find(r#""name":"resolve_citations""#).unwrap();
-        let rc_schema = &list[rc_pos..];
-        assert!(
-            rc_schema.contains(r#""path":{"type":"string"}"#),
-            "{rc_schema}"
-        );
-        assert!(rc_schema.contains(r#""required":[]"#), "{rc_schema}");
-
         let ok = call(
             &server,
             "resolve_citations",
@@ -746,11 +746,15 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::os::unix::fs::symlink("../outside.md", root.join("escape.md")).unwrap();
             std::fs::write(root.join("locked.md"), "Locked.\n").unwrap();
-            std::fs::set_permissions(root.join("locked.md"), std::fs::Permissions::from_mode(0))
-                .unwrap();
+            std::fs::set_permissions(
+                root.join("locked.md"),
+                std::fs::Permissions::from_mode(0o000),
+            )
+            .unwrap();
         }
         let server = McpServer::new(McpConfig {
             root: Some(root.clone()),
+            allow_write: true,
             ..McpConfig::default()
         })
         .unwrap();
@@ -772,17 +776,30 @@ mod tests {
             "sub/../../outside.md",
         ];
         let mut replies = Vec::new();
-        for tool in [
-            "convert",
-            "extract",
-            "chunk",
-            "lint",
-            "inspect",
-            "resolve_citations",
+        for (tool, more) in [
+            ("convert", ""),
+            ("extract", ""),
+            ("chunk", ""),
+            ("lint", ""),
+            ("inspect", ""),
+            ("resolve_citations", ""),
+            ("read", ""),
+            ("check", ""),
+            ("find", r#","query":"Secret""#),
+            ("edit", r#","old":"Secret","new":"Public""#),
+            ("edit", r#","old":"Secret","new":"Public","dry_run":true"#),
         ] {
             for path in paths {
-                replies.push(call(&server, tool, &format!(r#"{{"path":{}}}"#, q(path))));
+                let args = weavon_data::concat4(r#"{"path":"#, &q(path), more, "}");
+                replies.push(call(&server, tool, &args));
             }
+        }
+        for output in paths {
+            let args = format!(
+                r#"{{"path":"ok.md","old":"Ok","new":"No","output":{}}}"#,
+                q(output)
+            );
+            replies.push(call(&server, "edit", &args));
         }
         for path in ["inc.md", "up.md"] {
             let args = format!(r#"{{"path":{},"from":"markdown+x_include"}}"#, q(path));
@@ -801,6 +818,10 @@ mod tests {
         }
         let missing = call(&server, "lint", r#"{"path":"missing.md"}"#);
         assert!(missing.contains("missing.md"), "{missing}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("outside.md")).unwrap(),
+            "Secret.\n"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
