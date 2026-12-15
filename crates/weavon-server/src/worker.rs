@@ -753,6 +753,19 @@ mod tests {
         }
     }
 
+    /// The child of `a_failed_child_does_not_send_its_standard_error_to_the_caller`
+    /// in `mcp::child`. It writes a secret to standard error and ends.
+    #[test]
+    fn a_child_that_writes_a_secret_to_standard_error() {
+        if std::env::args().any(|argument| argument == WORKER_ARGUMENT) {
+            let mut channel = BufReader::new(connect().unwrap());
+            let _settings = read_frame(&mut channel, MAX_SETTINGS);
+            let _job = read_frame(&mut channel, u64::MAX);
+            let _ = io::stderr().write_all(b"/home/secret/.ssh/id TOKEN=hunter2\n");
+            process::exit(3);
+        }
+    }
+
     #[test]
     fn the_mark_of_the_watcher_and_an_abort_after_the_allocation_message_are_memory_stops() {
         let mut marked = b"text\n".to_vec();
