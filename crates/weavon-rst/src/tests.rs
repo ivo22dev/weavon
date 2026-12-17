@@ -1,3 +1,5 @@
+mod date;
+
 use std::sync::{Arc, Mutex};
 
 use weavon_ast::{Attr, Block, ColWidth, Inline, Meta, MetaValue, Pandoc, Target, Text};
