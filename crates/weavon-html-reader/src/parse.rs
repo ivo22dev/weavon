@@ -764,6 +764,13 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Fails at the end of the input: an element looked for its close tag
+    /// there.
+    pub(crate) fn fail_at_end(&mut self) -> Stop {
+        self.furthest_failure = self.tokens.tokens.len();
+        Stop::Fail
+    }
+
     /// Returns true when the element `tag` ends at the current token. The
     /// close tag of the element is consumed.
     #[inline]

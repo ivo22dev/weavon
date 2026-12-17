@@ -210,7 +210,11 @@ impl<'a> Parser<'a> {
                     self.next_close("style")
                 };
                 let Some(close) = close else {
-                    return Err(Stop::Fail);
+                    return Err(if name == "math" {
+                        self.fail_at_end()
+                    } else {
+                        Stop::Fail
+                    });
                 };
                 let end = close + 1;
                 if name == "math"
@@ -492,7 +496,7 @@ impl<'a> Parser<'a> {
         let content = self.inlines_in("a")?;
         if self.ended_at_eof {
             self.recycle_inlines(content);
-            return Err(Stop::Fail);
+            return Err(self.fail_at_end());
         }
         let attr = build_attr();
         let Some(href) = href else {
@@ -567,7 +571,7 @@ impl<'a> Parser<'a> {
         let mut content = content?;
         if self.ended_at_eof {
             self.recycle_inlines(content);
-            return Err(Stop::Fail);
+            return Err(self.fail_at_end());
         }
         if content.is_empty() {
             self.recycle_inlines(content);
