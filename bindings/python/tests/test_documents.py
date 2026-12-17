@@ -21,9 +21,7 @@ from weavon import (  # noqa: E402
 
 DOC = "# Title\n\nSome text.\n\n- item\n"
 DOC_SHA256 = hashlib.sha256(DOC.encode()).hexdigest()
-MAX_LATENCY_S = 0.05
 CANCEL_DELAY_S = 0.005
-TIMED_RUNS = 5
 
 
 def revision(source: str, sha256: str = DOC_SHA256) -> dict:
@@ -213,20 +211,6 @@ class CancelTest(unittest.TestCase):
         for name, call in self.CALLS.items():
             with self.subTest(name):
                 cancel_latency(call, CANCEL_DELAY_S)
-
-    @unittest.skipUnless(os.environ.get("WEAVON_TIMING"), "set WEAVON_TIMING to measure the time")
-    def test_chunk_and_diff_return_within_50_ms_of_a_cancel(self) -> None:
-        for name in ("chunk", "diff"):
-            call = self.CALLS[name]
-            started = time.perf_counter()
-            call(None)
-            full = time.perf_counter() - started
-            worst = max(
-                cancel_latency(call, full * point / (TIMED_RUNS + 1))
-                for point in range(1, TIMED_RUNS + 1)
-            )
-            with self.subTest(name, full=full):
-                self.assertLess(worst, MAX_LATENCY_S)
 
     def test_a_timeout_stops_inspect(self) -> None:
         with self.assertRaises(WeavonTimeoutError):

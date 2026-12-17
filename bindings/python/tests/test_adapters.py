@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import ast
 import importlib
 import io
 import json
+import re
 import sys
 import types
 import unittest
@@ -45,7 +47,6 @@ def import_with(modules: Dict[str, types.ModuleType], name: str) -> types.Module
         return importlib.import_module(name)
 
 
-@unittest.skipUnless(PARITY.is_dir(), "the parity files are in the source tree only")
 class AdapterTest(unittest.TestCase):
     def test_the_loader_gives_one_document_for_each_chunk(self) -> None:
         documents = WeavonLoader(NOTES, max_tokens=40, overlap_tokens=8).load()
@@ -200,12 +201,10 @@ class AdapterTest(unittest.TestCase):
 
 
 class PackagingTest(unittest.TestCase):
-    @unittest.skipUnless(sys.version_info >= (3, 11), "tomllib is in Python 3.11 and later")
     def test_the_wheel_lists_each_package(self) -> None:
-        import tomllib
-
         root = Path(__file__).resolve().parent.parent
-        listed = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))["tool"]["setuptools"]["packages"]
+        pyproject = (root / "pyproject.toml").read_text("utf-8")
+        listed = ast.literal_eval(re.search(r"^packages = (\[.*?\])", pyproject, re.M | re.S).group(1))
         found = [".".join(path.parent.relative_to(root).parts) for path in (root / "weavon").rglob("__init__.py")]
         self.assertEqual(sorted(listed), sorted(found))
 

@@ -14,7 +14,6 @@ FIXTURES = ("notes.md", "page.html", "table.csv", "report.docx")
 RECORD_HINT = "differs; after an intended change, run crates/weavon-c/tools/record_parity.py"
 
 
-@unittest.skipUnless(PARITY.is_dir(), "the parity files are in the source tree only")
 class ParityTest(unittest.TestCase):
     def test_the_package_gives_the_results_of_the_rust_program(self) -> None:
         version = f"weavon-{weavon.version()}/"
