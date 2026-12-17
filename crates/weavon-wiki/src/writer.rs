@@ -329,7 +329,7 @@ impl Writer<'_> {
             }
             Block::Header(b) => {
                 let (level, attr, items) = &**b;
-                let body = self.inlines(items, depth)?;
+                let body = self.inlines_with_edges(items, depth, true, true)?;
                 let count = match self.wiki {
                     Wiki::Doku => 7i64.saturating_sub(*level),
                     _ => *level,
