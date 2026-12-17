@@ -39,3 +39,19 @@ fn a_stream_with_a_wrong_length_ends_before_the_line_end_of_endstream() {
         assert_eq!(stream_data(&mut windows, &file), expected, "{data:?}");
     }
 }
+
+#[test]
+fn a_spent_decode_budget_stops_an_encrypted_stream_before_it_decrypts() {
+    let bytes = include_bytes!("../../../tests/fixtures/encrypted/aes-128-bad-padding.pdf");
+    let context = Context::pure();
+    let mut document = Document::open(bytes, &context, &Password::default()).expect("open");
+    let Ok(Object::Stream(stream)) = document.get(10) else {
+        panic!("object 10 is not a stream");
+    };
+    document.decode_budget = 0;
+    let error = match document.decode_stream(&stream) {
+        Err(error) => error.to_string(),
+        other => panic!("expected the limit error, got {other:?}"),
+    };
+    assert!(error.contains("decodes to more than"), "{error}");
+}
