@@ -10,6 +10,8 @@
 
 mod gdocs;
 mod iframe;
+#[cfg(test)]
+mod oracle_tests;
 mod parse;
 mod readability;
 #[cfg(test)]

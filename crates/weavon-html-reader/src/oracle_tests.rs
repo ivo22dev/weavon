@@ -1,0 +1,98 @@
+//! Inputs with the blocks and the messages of Pandoc 3.14, one test for each
+//! row of `docs/ISSUES.md`. `tools/differential.py expect FILE` prints the
+//! rows of a case file from the oracle.
+
+use weavon_ast::json;
+use weavon_core::{Context, FormatSpec, ReaderOptions, Sources};
+
+/// The format with extension changes, the input, the blocks as JSON and the
+/// messages, each as `LEVEL TEXT`.
+type Case<'a> = (&'a str, &'a str, &'a str, &'a [&'a str]);
+
+/// Reads each input as the program does, with a final newline and one more.
+fn assert_cases(cases: &[Case]) {
+    let mut failures = Vec::new();
+    for &(format, input, blocks, messages) in cases {
+        let mut options = ReaderOptions::default();
+        options.extensions = FormatSpec::parse(format)
+            .extensions()
+            .unwrap_or_else(|error| unreachable!("{format}: {error}"));
+        let mut context = Context::pure();
+        let text = format!("{}\n", input.strip_suffix('\n').unwrap_or(input)) + "\n";
+        let actual = match crate::read(&Sources::from_text(&text), &options, &mut context) {
+            Ok(doc) => json::value_to_json(&doc.blocks),
+            Err(error) => format!("ERROR: {error}"),
+        };
+        let logs: Vec<String> = context
+            .log()
+            .iter()
+            .map(|message| format!("{} {}", message.level().label(), message.text()))
+            .collect();
+        if actual != blocks || logs != messages {
+            failures.push(format!(
+                "{format} {input:?}\n  want {blocks} {messages:?}\n  got  {actual} {logs:?}"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+// I-HTMLR-03: a tag name starts with a letter of GHC `isAlpha` (Unicode
+// categories L*), and a character reference name goes on with `isAlphaNum`
+// (L* and N*). A letter number, a combining mark or a circled letter is text.
+#[test]
+fn a_tag_and_a_reference_name_use_the_letters_of_haskell() {
+    assert_cases(&[
+        (
+            r#"html"#,
+            r#"<p>a<Ⅰb>c</Ⅰb>d</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a<Ⅰb>cd"}]}]"#,
+            &[r#"INFO Skipped '<!--Ⅰb-->' at input line 1 column 10"#],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<ͅb>c</ͅb>d</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a<ͅb>cd"}]}]"#,
+            &[r#"INFO Skipped '<!--ͅb-->' at input line 1 column 10"#],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<ःb>c</ःb>d</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a<ःb>cd"}]}]"#,
+            &[r#"INFO Skipped '<!--ःb-->' at input line 1 column 10"#],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<Ⓐb>c</Ⓐb>d</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a<Ⓐb>cd"}]}]"#,
+            &[r#"INFO Skipped '<!--Ⓐb-->' at input line 1 column 10"#],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<🄰b>c</🄰b>d</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a<🄰b>cd"}]}]"#,
+            &[r#"INFO Skipped '<!--🄰b-->' at input line 1 column 10"#],
+        ),
+        (
+            r#"html"#,
+            r#"<p>&ampͅ; &ltͅb</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"&ͅ;"},{"t":"Space"},{"t":"Str","c":"<ͅb"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p>&ampⒶ; &ltⒶb</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"&Ⓐ;"},{"t":"Space"},{"t":"Str","c":"<Ⓐb"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<?Ⅰ x?>b<!Ⅰ y>c</Ⅰ>d</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a<?Ⅰ"},{"t":"Space"},{"t":"Str","c":"x?>bcd"}]}]"#,
+            &[
+                r#"INFO Skipped '<!--Ⅰ y-->' at input line 1 column 13"#,
+                r#"INFO Skipped '<!--Ⅰ-->' at input line 1 column 20"#,
+            ],
+        ),
+    ]);
+}
