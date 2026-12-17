@@ -474,3 +474,28 @@ fn each_block_of_a_table_cell_gets_the_format_of_its_word_paragraph() {
         "each block of a cell has its paragraph, and the empty paragraph is left out"
     );
 }
+
+#[test]
+fn a_paragraph_gets_the_keep_rules_of_its_style_and_its_own() {
+    let styles =
+        r#"<w:style w:type="paragraph" w:styleId="Kept"><w:pPr><w:keepNext/></w:pPr></w:style>"#;
+    let para = |ppr: &str, text: &str| {
+        format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="Kept"/>{ppr}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#
+        )
+    };
+    let body = [
+        para("", "Style"),
+        para(r#"<w:keepLines/>"#, "Both"),
+        para(r#"<w:keepNext w:val="0"/>"#, "Neither"),
+    ]
+    .concat();
+    let (_, scene) = read_word(&word_docx(&body, styles, ""));
+    let keeps: Vec<(bool, bool)> = (0..3)
+        .map(|block| {
+            let format = scene.para_format(scene.para(source(&scene, block)).format);
+            (format.keep_next, format.keep_lines)
+        })
+        .collect();
+    assert_eq!(keeps, [(true, false), (true, true), (false, false)]);
+}
