@@ -157,14 +157,13 @@ with the oracle instead.
 | Program | Run | Pass | Fail | Not applicable to a black-box run |
 | --- | ---: | ---: | ---: | ---: |
 | Oracle | 2,231 | 2,217 | 14 | 1,939 |
-| Weavon | 2,231 | 2,226 | 5 | 1,939 |
+| Weavon | 2,231 | 2,228 | 3 | 1,939 |
 
 These tests fail in Weavon:
 
 | Test | Cause |
 | --- | --- |
 | `command/4321d7b6b73130a9`, `command/19156be4be225979`, `command/4dbf9efcffd49b53` | Pandoc's completion scripts are GPL text that Weavon does not copy. |
-| `readers/docx/24b7495bdc4ecec6`, `readers/docx/77c5a56d0741f823` | When the chosen changes remove the paragraph mark of the last paragraph of a footnote, Weavon moves the text of that paragraph out of the footnote (I-DOCX-05). The tests are in the baseline, so these are regressions. |
 
 `spec/pandoc-testsuite.json` records the totals and the identifiers of the
 passing, failing and excluded tests. `spec/pandoc-testsuite-baseline.json`
@@ -176,7 +175,7 @@ holds the passing identifiers that a run must keep.
 |---|---:|---:|---:|---:|
 | `command` | 1884 | 1884 | 1881 | 0 |
 | `old` | 174 | 174 | 174 | 0 |
-| `readers/docx` | 105 | 105 | 103 | 0 |
+| `readers/docx` | 105 | 105 | 105 | 0 |
 | `readers/fb2` | 6 | 6 | 6 | 0 |
 | `readers/odt` | 44 | 44 | 44 | 0 |
 | `readers/pptx` | 1 | 1 | 1 | 0 |

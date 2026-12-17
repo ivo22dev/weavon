@@ -4586,7 +4586,7 @@
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
-      "text": "| `readers/docx` | 105 | 105 | 103 | 0 |",
+      "text": "| `readers/docx` | 105 | 105 | 105 | 0 |",
       "class": "record",
       "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
     },

@@ -4,8 +4,8 @@
  "totals": {
   "units": 4170,
   "run": 2231,
-  "pass": 2226,
-  "fail": 5,
+  "pass": 2228,
+  "fail": 3,
   "skipped": 1939,
   "excluded": 0,
   "unsupported": 1939
@@ -25,8 +25,8 @@
   },
   "readers/docx": {
    "run": 105,
-   "pass": 103,
-   "fail": 2,
+   "pass": 105,
+   "fail": 0,
    "excluded": 0
   },
   "readers/fb2": {
@@ -2452,6 +2452,7 @@
   "readers/docx/19a0e949d471874b",
   "readers/docx/1e9b2e7b15f6552f",
   "readers/docx/2219cb7efb5d8aa6",
+  "readers/docx/24b7495bdc4ecec6",
   "readers/docx/25708ea4f4dfbeb9",
   "readers/docx/266a182cb24c652a",
   "readers/docx/2a3ad97a0f7cc084",
@@ -2484,6 +2485,7 @@
   "readers/docx/68e72efa88f8d842",
   "readers/docx/6a8c6c2c6685e49e",
   "readers/docx/7531b5edcd9fc1cc",
+  "readers/docx/77c5a56d0741f823",
   "readers/docx/78cd0c5b8b8d5dc3",
   "readers/docx/7922b2ec7ed6f650",
   "readers/docx/792ff561e9f2bf9e",
@@ -2617,9 +2619,7 @@
  "failing": [
   "command/19156be4be225979",
   "command/4321d7b6b73130a9",
-  "command/4dbf9efcffd49b53",
-  "readers/docx/24b7495bdc4ecec6",
-  "readers/docx/77c5a56d0741f823"
+  "command/4dbf9efcffd49b53"
  ],
  "excluded_tests": {}
 }
