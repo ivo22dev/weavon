@@ -16,7 +16,7 @@ pub(super) fn skip_spaces(chars: &[char], mut at: usize) -> usize {
 pub(super) fn number_end(chars: &[char], start: usize) -> Option<usize> {
     let word_end = |from: usize| {
         let mut at = from;
-        while chars.get(at).is_some_and(|c| c.is_alphanumeric()) {
+        while chars.get(at).is_some_and(|&c| is_haskell_alphanum(c)) {
             at += 1;
         }
         at

@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use weavon_ast::{Format, Inline, MathType, QuoteType, Text};
+use weavon_core::shared::is_haskell_alphanum;
 use weavon_core::{Extension, Extensions};
+use weavon_tagsoup::is_haskell_alpha;
 
 mod math;
 mod scan;
@@ -301,7 +303,7 @@ impl Special {
     /// `\begin{name}...\end{name}`, as raw TeX.
     fn raw_tex(&mut self, chars: &[char], index: usize) -> Option<(Inline, usize)> {
         let mut at = index + 1;
-        while chars.get(at).is_some_and(|c| c.is_alphabetic()) {
+        while chars.get(at).is_some_and(|&c| is_haskell_alpha(c)) {
             at += 1;
         }
         let name = collect(chars, index + 1, at);
@@ -665,7 +667,7 @@ impl QuoteCloses {
         let length = chars.len();
         let closes = |at: usize, quote: char| {
             chars.get(at) == Some(&quote)
-                && (quote == '"' || !chars.get(at + 1).is_some_and(|c| c.is_alphanumeric()))
+                && (quote == '"' || !chars.get(at + 1).is_some_and(|&c| is_haskell_alphanum(c)))
         };
         let single_closes: Vec<bool> = (0..=length).map(|at| closes(at, '\'')).collect();
         let mut walk = [vec![None; length + 1], vec![None; length + 1]];
