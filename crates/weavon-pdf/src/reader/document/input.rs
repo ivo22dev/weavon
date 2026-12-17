@@ -1,6 +1,3 @@
-//! The bytes of a PDF file: a slice in memory, or a [`ByteSource`] that
-//! the reader reads one window at a time.
-
 use std::borrow::Cow;
 use std::ops::{Deref, Range};
 
@@ -9,8 +6,6 @@ use weavon_core::byte_source::ByteSource;
 use super::parse_error;
 use crate::PdfResult as Result;
 
-/// The size of the first window that a search or a parse reads from a
-/// source.
 pub(super) const FIRST_WINDOW: usize = 1 << 10;
 
 pub(super) enum Input<'a> {
@@ -21,11 +16,9 @@ pub(super) enum Input<'a> {
     },
 }
 
-/// Bytes of the file from the offset `base`.
 pub(super) struct Window<'a> {
     pub(super) base: usize,
-    /// `true` when the window ends at the end of the file.
-    pub(super) complete: bool,
+    pub(super) reaches_end: bool,
     data: Cow<'a, [u8]>,
 }
 
@@ -45,39 +38,35 @@ impl<'a> Input<'a> {
         }
     }
 
-    /// Returns at least the bytes from `start` to `start + len`, or to the
-    /// end of the file. A file in memory gives all its bytes.
-    pub(super) fn window(&self, start: usize, len: usize) -> Result<Window<'a>> {
+    pub(super) fn window(&self, start: usize, min_len: usize) -> Result<Window<'a>> {
         Ok(match self {
             Input::Memory(bytes) => Window {
                 base: 0,
-                complete: true,
+                reaches_end: true,
                 data: Cow::Borrowed(*bytes),
             },
             Input::Source { source, len: size } => {
                 let start = start.min(*size);
-                let end = start.saturating_add(len).min(*size);
+                let end = start.saturating_add(min_len).min(*size);
                 Window {
                     base: start,
-                    complete: end == *size,
+                    reaches_end: end == *size,
                     data: Cow::Owned(read(*source, start..end)?),
                 }
             }
         })
     }
 
-    /// Returns the bytes of `range`, or no byte when `range` is not in the
-    /// file.
-    pub(super) fn bytes(&self, range: Range<usize>) -> Result<Cow<'a, [u8]>> {
-        let valid = range.start <= range.end && range.end <= self.len();
-        Ok(match self {
-            _ if !valid => Cow::Borrowed(&[]),
+    pub(super) fn bytes(&self, range: Range<usize>) -> Result<Option<Cow<'a, [u8]>>> {
+        if range.start > range.end || range.end > self.len() {
+            return Ok(None);
+        }
+        Ok(Some(match self {
             Input::Memory(bytes) => Cow::Borrowed(&bytes[range]),
             Input::Source { source, .. } => Cow::Owned(read(*source, range)?),
-        })
+        }))
     }
 
-    /// Returns the first position of `needle` from `from` to `to`.
     pub(super) fn find(&self, needle: &[u8], from: usize, to: usize) -> Result<Option<usize>> {
         let to = to.min(self.len());
         let mut start = from;

@@ -2,8 +2,6 @@ use weavon_core::byte_source::SliceSource;
 
 use super::*;
 
-/// A file with a catalog and a stream with a wrong `/Length`, and no
-/// cross-reference table.
 fn file(data: &[u8]) -> Vec<u8> {
     let mut file = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n".to_vec();
     file.extend(b"2 0 obj\n<< /Length 99 >>\nstream\n");

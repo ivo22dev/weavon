@@ -8,9 +8,20 @@ use weavon_pdf::{PdfPages, extract_pdf_pages, stream_pdf_pages};
 
 use super::{LETTER, PageSource, assert_box, document, font, pdf, shown_box, stream, three_pages};
 
+const SIZE: f32 = 10.0;
+const BASELINE: f32 = 600.0;
+/// The glyph width, the ascent and the descent of `font()`, in thousandths
+/// of the font size.
+const WIDTH: f32 = 600.0;
+const ASCENT: f32 = 750.0;
+const DESCENT: f32 = 250.0;
+
 fn numbered_pages(count: usize) -> Vec<u8> {
     let contents: Vec<String> = (1..=count)
-        .map(|number| format!("BT /F1 10 Tf {} 600 Td (Page {number}) Tj ET", 72 + number))
+        .map(|number| {
+            let x = 72 + number;
+            format!("BT /F1 {SIZE} Tf {x} {BASELINE} Td (Page {number}) Tj ET")
+        })
         .collect();
     let pages: Vec<PageSource<'_>> = contents
         .iter()
@@ -57,8 +68,6 @@ fn assert_same_pages(bytes: &[u8], what: &str) {
     assert_eq!(streamed, memory, "{what}");
 }
 
-/// A PDF 1.5 file with the catalog, the page tree, the page and the font
-/// in an object stream, and a cross-reference stream.
 fn packed_document(content: &str) -> Vec<u8> {
     let packed = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -85,8 +94,8 @@ fn packed_document(content: &str) -> Vec<u8> {
     out.extend(stream(&dict, format!("{header}{body}").as_bytes()));
     out.extend(b"\nendobj\n");
     let xref_at = out.len();
-    // Rows of /W [1 4 2]: the type, the offset or the object stream, and
-    // the generation or the index.
+    // Each row of /W [1 4 2] has the type, then the offset or the number of
+    // the object stream, then the generation or the index in the stream.
     let mut rows = vec![0, 0, 0, 0, 0, 0xFF, 0xFF];
     for index in 0..4u16 {
         rows.push(2);
@@ -104,9 +113,6 @@ fn packed_document(content: &str) -> Vec<u8> {
     out
 }
 
-/// A page with a font dictionary and a content stream that are many times
-/// larger than the first window of the reader. The content stream has a
-/// wrong `/Length`.
 fn large_objects() -> Vec<u8> {
     let widths = vec!["600"; 1500].join(" ");
     let wide_font = format!(
@@ -150,11 +156,11 @@ fn extract_provenance_keeps_the_file_page_numbers_and_boxes_of_pages_10_to_12() 
             panic!("page {expected}: items {:?}", page.items);
         };
         assert_eq!(run.text, text);
-        // TestSans glyphs are 6 points wide at 10 points, from 2.5 points
-        // below the baseline to 7.5 points above it.
         let x = 72.0 + expected as f32;
-        let width = 6.0 * text.len() as f32;
-        let user = [x, 597.5, x + width, 607.5];
+        let width = WIDTH / 1000.0 * SIZE * text.len() as f32;
+        let bottom = BASELINE - DESCENT / 1000.0 * SIZE;
+        let top = BASELINE + ASCENT / 1000.0 * SIZE;
+        let user = [x, bottom, x + width, top];
         assert_box(run.bbox, shown_box(LETTER, 0, user), &text);
     }
 }
@@ -234,7 +240,6 @@ fn a_stream_with_a_wrong_length_ends_at_the_same_place_from_a_source() {
     }
 }
 
-/// A source that keeps the size of its largest read.
 struct Recording<'a> {
     bytes: &'a [u8],
     largest: AtomicUsize,

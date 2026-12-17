@@ -7,10 +7,6 @@
 //! time. Fixed limits bound the work and the memory for hostile input,
 //! also when the caller sets no deadline. The object cache keeps each
 //! object and each failure, so a lookup does each parse one time only.
-//!
-//! The file is a slice in memory, or a [`ByteSource`] that the reader
-//! reads one window at a time. A reader of many pages trims the object
-//! cache between pages, so its memory does not grow with the page count.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -60,14 +56,8 @@ const MAX_PAGE_DEPTH: usize = 64;
 const LEX_FACTOR: usize = 4;
 /// The bytes that the object parser can lex in addition.
 const LEX_BASE: usize = 1 << 20;
-/// A parse of a window of a source that reads to this many bytes before
-/// the end of the window reads again with a larger window.
 const WINDOW_MARGIN: usize = 64;
-/// After a page, a reader of pages drops the object cache when it holds
-/// more objects than this.
 const MAX_CACHED_OBJECTS: usize = 1024;
-/// After a page, a reader of pages drops the decoded object streams when
-/// they hold more bytes than this.
 const MAX_CACHED_STREAM_BYTES: usize = 4 << 20;
 
 #[derive(Clone, Copy, Debug)]
@@ -88,8 +78,6 @@ struct ObjectStream {
     index: HashMap<u32, usize>,
 }
 
-/// The attributes that a page takes from the nodes above it in the page
-/// tree, as the objects of the tree.
 #[derive(Clone, Default)]
 struct Inherited {
     resources: Option<Object>,
@@ -98,8 +86,6 @@ struct Inherited {
     rotate: Option<Object>,
 }
 
-/// A leaf of the page tree: the page dictionary object, maybe a reference,
-/// and the attributes of its parent. Siblings share the attributes.
 #[derive(Clone)]
 pub(crate) struct PageNode {
     object: Object,
@@ -147,7 +133,6 @@ pub(crate) struct Document<'a> {
     /// Each loaded object, or the error of its parse.
     cache: crate::U32Map<Result<Object>>,
     object_streams: crate::U32Map<Rc<ObjectStream>>,
-    /// The decoded bytes of the streams in `object_streams`.
     object_stream_bytes: usize,
     resolving: Vec<u32>,
     loaded: usize,
@@ -182,8 +167,6 @@ impl<'a> Document<'a> {
         Self::open_input(Input::Memory(bytes), context, password)
     }
 
-    /// Opens a file that the reader reads one window at a time from
-    /// `source`.
     pub(crate) fn open_source(
         source: &'a dyn ByteSource,
         context: &'a Context,
@@ -299,7 +282,7 @@ impl<'a> Document<'a> {
         stream: &Stream,
         crypt: Option<&str>,
     ) -> Result<Option<Cow<'a, [u8]>>> {
-        let raw = self.input.bytes(stream.data.clone())?;
+        let raw = self.input.bytes(stream.data.clone())?.unwrap_or_default();
         let Some((id, generation)) = stream.crypt else {
             return Ok(Some(raw));
         };
@@ -489,7 +472,7 @@ impl<'a> Document<'a> {
                 }
                 read += b"stream\r\n".len();
             }
-            if window.complete || read + WINDOW_MARGIN <= window.len() {
+            if window.reaches_end || read + WINDOW_MARGIN <= window.len() {
                 break (object, generation, window.base + end, data);
             }
             size = size.saturating_mul(4);
@@ -528,7 +511,8 @@ impl<'a> Document<'a> {
                     return Err(parse_error("a stream has no endstream"));
                 };
                 let eol = self.input.bytes(end.saturating_sub(2).max(start)..end)?;
-                end - match &eol[..] {
+                let eol = eol.as_deref().unwrap_or_default();
+                end - match eol {
                     [.., b'\r', b'\n'] => 2,
                     [.., b'\n' | b'\r'] => 1,
                     _ => 0,
@@ -542,7 +526,6 @@ impl<'a> Document<'a> {
         })))
     }
 
-    /// Returns `true` when `endstream` follows `at` after white space.
     fn endstream_at(&self, at: usize) -> Result<bool> {
         let mut size = FIRST_WINDOW;
         loop {
@@ -554,7 +537,7 @@ impl<'a> Document<'a> {
             {
                 position += 1;
             }
-            if window.complete || position + b"endstream".len() <= window.len() {
+            if window.reaches_end || position + b"endstream".len() <= window.len() {
                 return Ok(window
                     .get(position..)
                     .is_some_and(|s| s.starts_with(b"endstream")));
@@ -755,8 +738,6 @@ impl<'a> Document<'a> {
         Ok(pages)
     }
 
-    /// Returns the leaves of the page tree in order, without their pages,
-    /// so a reader of many pages keeps one page at a time.
     pub(crate) fn page_nodes(&mut self) -> Result<Vec<PageNode>> {
         let mut nodes = Vec::new();
         self.walk_pages(|document, node, _| {
@@ -767,7 +748,6 @@ impl<'a> Document<'a> {
         Ok(nodes)
     }
 
-    /// Returns the page of a leaf of the page tree.
     pub(crate) fn page(&mut self, node: &PageNode) -> Result<Page> {
         let Some(dict) = self.resolve(&node.object)?.shared_dict().cloned() else {
             return Err(parse_error("a page is not a dictionary"));
@@ -775,9 +755,6 @@ impl<'a> Document<'a> {
         self.page_of(node, dict)
     }
 
-    /// Drops the cached objects and the decoded object streams when they
-    /// are more than a fixed size, so the cache of a reader of many pages
-    /// does not grow with the page count.
     pub(crate) fn trim_cache(&mut self) {
         if self.cache.len() > MAX_CACHED_OBJECTS {
             self.cache.clear();
@@ -788,9 +765,6 @@ impl<'a> Document<'a> {
         }
     }
 
-    /// Calls `leaf` for each leaf of the page tree in order, with the
-    /// dictionary of the leaf.
-    ///
     /// Each node of the tree is one entry on the stack. The node limit
     /// applies before the kids of a node go on the stack. The inherited
     /// attributes are shared objects, so a node with many kids copies
@@ -894,9 +868,8 @@ impl<'a> Document<'a> {
         Ok(())
     }
 
-    /// Puts the attributes of `dict` in place of the attributes that it
-    /// inherits. A null value is the same as no entry, so the node keeps
-    /// the value of its parent (ISO 32000-1, 7.3.9).
+    /// A null value is the same as no entry, so the node keeps the value of
+    /// its parent (ISO 32000-1, 7.3.9).
     fn inherit(&mut self, inherited: &mut Rc<Inherited>, dict: &Dict) {
         let mut own = |key| {
             let value = dict.get(key)?;

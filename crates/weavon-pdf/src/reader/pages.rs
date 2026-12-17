@@ -60,9 +60,9 @@ pub fn extract_pdf_pages<'a>(bytes: &'a [u8], context: &'a Context) -> Result<Pd
 /// time, as [`extract_pdf_pages`] reads a file in memory.
 ///
 /// The reader reads `source` one window at a time and keeps one page at a
-/// time, so its memory does not grow with the size of the file or with the
-/// page count. A file with broken cross-reference data is the exception:
-/// to find its objects, the reader reads all of it one time.
+/// time, so it does not hold the file or all of its pages in memory. When
+/// the cross-reference data of the file is broken, the reader holds all of
+/// the file in memory one time to find its objects.
 ///
 /// ```
 /// use weavon_core::byte_source::SliceSource;
@@ -108,9 +108,7 @@ pub fn stream_pdf_pages<'a>(
 /// remaining pages and gives the facts of all read pages.
 pub struct PdfPages<'a> {
     document: Document<'a>,
-    /// The leaf of page `n` of the page tree is at index `n - 1`.
     nodes: Vec<PageNode>,
-    /// The numbers of the pages that the iterator gives, in order.
     order: Vec<PageNumber>,
     next: usize,
     cache: ResourceCache,

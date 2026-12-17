@@ -113,8 +113,6 @@ fn read(path: &str, ranges: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-/// Writes one section on each page: a heading, three paragraphs and a
-/// table of 5 rows and 4 columns.
 fn typeset(pages: &str, path: &str) -> Result<()> {
     use weavon_ast::{
         Attr, Block, Caption, Cell, ColSpec, Format, Inline, Pandoc, Row, Table, TableBody,
@@ -199,7 +197,6 @@ fn typeset(pages: &str, path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Parses page numbers and spans such as `1,500,1999-2000`.
 fn page_numbers(ranges: &str, count: usize) -> Result<Vec<PageNumber>> {
     let mut numbers = Vec::new();
     for part in ranges.split(',') {
@@ -216,15 +213,19 @@ fn page_numbers(ranges: &str, count: usize) -> Result<Vec<PageNumber>> {
     Ok(numbers)
 }
 
-/// The PDF objects: 1 is the catalog, 2 the page tree root, 3 and 4 the
-/// fonts, then one `/Pages` node for each group of kids, then a page and
-/// its content stream for each page.
+const CATALOG: usize = 1;
+const ROOT: usize = 2;
+const REGULAR: usize = 3;
+const BOLD: usize = 4;
+const FIRST_GROUP: usize = 5;
+/// The space between two words of a `TJ` line, in thousandths of the font size.
+const WORD_SPACE: &str = "-278";
+
 fn write(pages: &str, path: &str) -> Result<()> {
     const GROUP: usize = 50;
     let pages: usize = pages.parse()?;
     let groups = pages.div_ceil(GROUP);
-    let first_group = 5;
-    let first_page = first_group + groups;
+    let first_page = FIRST_GROUP + groups;
     let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
     out.write_all(b"%PDF-1.7\n")?;
     let mut offsets = Vec::new();
@@ -238,9 +239,10 @@ fn write(pages: &str, path: &str) -> Result<()> {
         at += head.len() + body.len() + 8;
         Ok(())
     };
-    object(&mut out, b"<< /Type /Catalog /Pages 2 0 R >>")?;
+    let catalog = format!("<< /Type /Catalog /Pages {ROOT} 0 R >>");
+    object(&mut out, catalog.as_bytes())?;
     let kids: Vec<String> = (0..groups)
-        .map(|group| format!("{} 0 R", first_group + group))
+        .map(|group| format!("{} 0 R", FIRST_GROUP + group))
         .collect();
     let root = format!(
         "<< /Type /Pages /Kids [{}] /Count {pages} /MediaBox [0 0 612 792] >>",
@@ -262,7 +264,7 @@ fn write(pages: &str, path: &str) -> Result<()> {
             .map(|page| format!("{} 0 R", first_page + 2 * page))
             .collect();
         let node = format!(
-            "<< /Type /Pages /Parent 2 0 R /Kids [{}] /Count {} >>",
+            "<< /Type /Pages /Parent {ROOT} 0 R /Kids [{}] /Count {} >>",
             kids.join(" "),
             last - first
         );
@@ -274,9 +276,9 @@ fn write(pages: &str, path: &str) -> Result<()> {
         encoder.write_all(content.as_bytes())?;
         let data = encoder.finish()?;
         let dict = format!(
-            "<< /Type /Page /Parent {} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> \
-             /Contents {} 0 R >>",
-            first_group + page / GROUP,
+            "<< /Type /Page /Parent {} 0 R /Resources << /Font << /F1 {REGULAR} 0 R \
+             /F2 {BOLD} 0 R >> >> /Contents {} 0 R >>",
+            FIRST_GROUP + page / GROUP,
             first_page + 2 * page + 1
         );
         object(&mut out, dict.as_bytes())?;
@@ -295,16 +297,13 @@ fn write(pages: &str, path: &str) -> Result<()> {
         tail.push_str(&format!("{offset:010} 00000 n \n"));
     }
     tail.push_str(&format!(
-        "trailer\n<< /Size {count} /Root 1 0 R >>\nstartxref\n{at}\n%%EOF\n"
+        "trailer\n<< /Size {count} /Root {CATALOG} 0 R >>\nstartxref\n{at}\n%%EOF\n"
     ));
     out.write_all(tail.as_bytes())?;
     out.flush()?;
     Ok(())
 }
 
-/// One page: a heading, four paragraphs of ten lines, a table of 5 rows
-/// and 4 columns with rules, and the page number. Each line is one `TJ`
-/// array with a word space between its words, as a typesetter writes it.
 fn page_content(number: usize) -> String {
     let mut state = number as u64 * 2_654_435_761 + 1;
     let mut word = || {
@@ -320,7 +319,7 @@ fn page_content(number: usize) -> String {
             let line: Vec<String> = (0..14).map(|_| format!("({})", word())).collect();
             content.push_str(&format!(
                 "BT /F1 10 Tf 72 {y} Td [{}] TJ ET\n",
-                line.join("-278")
+                line.join(WORD_SPACE)
             ));
             y -= 12;
         }

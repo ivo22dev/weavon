@@ -1,10 +1,5 @@
 use super::*;
 
-/// The cross-reference entry of each object number.
-///
-/// The object numbers of a valid file are dense, so the entry of number
-/// `n` is at index `n` of a vector. A number far above the count of
-/// entries goes to a map, so a few large numbers take little memory.
 #[derive(Default)]
 pub(super) struct Entries {
     dense: Vec<Option<Entry>>,
@@ -34,7 +29,7 @@ impl Entries {
             self.len += 1;
             if index < self.dense.len() {
                 self.dense[index] = Some(entry);
-            } else if index <= 2 * self.len + 4096 {
+            } else if index <= dense_limit(self.len) {
                 self.dense.resize(index + 1, None);
                 self.dense[index] = Some(entry);
             } else {
@@ -43,12 +38,9 @@ impl Entries {
         }
     }
 
-    /// Makes room for `count` entries from object number `start`, so the
-    /// entries of a section take one allocation.
     fn reserve(&mut self, start: u32, count: usize) {
         let end = (start as usize).saturating_add(count);
-        let room = 2 * (self.len + count) + 4096;
-        if end > self.dense.len() && end <= room {
+        if end > self.dense.len() && end <= dense_limit(self.len + count) {
             self.dense.reserve_exact(end - self.dense.len());
         }
     }
@@ -63,7 +55,6 @@ impl Entries {
         *self = Entries::default();
     }
 
-    /// Returns the object numbers that have an entry, in increasing order.
     pub(super) fn ids(&self) -> Vec<u32> {
         let mut ids: Vec<u32> = self.sparse.keys().collect();
         for (id, entry) in (0..=u32::MAX).zip(&self.dense) {
@@ -74,6 +65,10 @@ impl Entries {
         ids.sort_cold();
         ids
     }
+}
+
+fn dense_limit(entries: usize) -> usize {
+    entries.saturating_mul(2).saturating_add(4096)
 }
 
 pub(super) fn section_of(trailer: Dict) -> Section {
@@ -252,7 +247,7 @@ impl<'a> Document<'a> {
                 None
             };
             let end = parser.lexer.pos;
-            if !window.complete && end + WINDOW_MARGIN > window.len() {
+            if !window.reaches_end && end + WINDOW_MARGIN > window.len() {
                 size = size.saturating_mul(4);
                 continue;
             }
