@@ -16,10 +16,10 @@ jobs:
           persist-credentials: false
       - name: Install Rust and WebAssembly target
         run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
-      - name: Build Markdown, HTML and Office
+      - name: Build Office and editor formats
         run: |
           cargo +stable build --locked --profile dist-wasm --target wasm32-unknown-unknown \
-            -p weavon-wasm --no-default-features --features core-bundle,office
+            -p weavon-wasm --no-default-features --features core-bundle,office,latex,epub,weavon/format-academic,weavon/format-xml
       - name: Package the native JS adapter and report sizes
         run: |
           mkdir pkg
