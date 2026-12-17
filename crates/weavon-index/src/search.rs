@@ -135,8 +135,9 @@ pub struct SearchHit<'a> {
     pub kind: BlockKind,
     /// The byte range of that block in the source file, when known.
     pub source_span: Option<Range<u64>>,
-    /// About 200 characters of the block, or of the title, around the
-    /// first match.
+    /// At most 200 characters of the block, or of the title, from about 60
+    /// characters before the first match. It does not start or end inside
+    /// a word, unless that word holds the first match.
     pub snippet: String,
     /// The byte ranges of the query terms in the snippet.
     pub highlights: Vec<Range<usize>>,
@@ -500,12 +501,51 @@ fn snippet(text: &str, ranges: &[Range<usize>]) -> (String, Vec<Range<usize>>) {
         .char_indices()
         .nth(SNIPPET_CHARS)
         .map_or(text.len(), |(at, _)| start + at);
+    let start = word_start(text, start, first);
+    let keep = ranges.first().map_or(start, |range| range.end.min(end));
+    let end = word_end(text, start, end, keep);
     let highlights = ranges
         .iter()
         .filter(|range| range.start >= start && range.end <= end)
         .map(|range| range.start - start..range.end - start)
         .collect();
     (text[start..end].to_owned(), highlights)
+}
+
+/// Moves `start` past the rest of a word that it cuts and past the spaces
+/// after it, but not past `first`.
+fn word_start(text: &str, start: usize, first: usize) -> usize {
+    let lead = &text[start..first];
+    let skip = if cuts_a_word(text, start) {
+        lead.find(|c| !in_word(c)).unwrap_or(lead.len())
+    } else {
+        0
+    };
+    let rest = &lead[skip..];
+    first - rest.trim_start().len()
+}
+
+/// Moves `end` back before a word that it cuts and before the spaces in
+/// front of it, but not before `keep`.
+fn word_end(text: &str, start: usize, end: usize, keep: usize) -> usize {
+    let whole = if cuts_a_word(text, end) {
+        text[start..end]
+            .rfind(|c| !in_word(c))
+            .map_or(end, |gap| start + gap)
+    } else {
+        end
+    };
+    let end_at = start + text[start..whole].trim_end().len();
+    if end_at < keep { end } else { end_at }
+}
+
+fn cuts_a_word(text: &str, at: usize) -> bool {
+    text[..at].chars().next_back().is_some_and(in_word)
+        && text[at..].chars().next().is_some_and(in_word)
+}
+
+fn in_word(c: char) -> bool {
+    matches!(char_class(c), CharClass::Word | CharClass::Mark)
 }
 
 #[cfg(test)]

@@ -193,10 +193,39 @@ fn a_long_block_gives_a_short_snippet_around_the_first_match() {
     let text = format!("Long\n{filler}needle {filler}");
     let index = build_index(&IndexConfig::default(), &[("a.txt", &text)]);
     let hit = &search(&index, "needle")[0];
-    assert_eq!(hit.snippet.chars().count(), 200);
+    assert_eq!(hit.snippet.chars().count(), 196);
+    assert!(hit.snippet.starts_with("word word"), "{}", hit.snippet);
+    assert!(hit.snippet.ends_with("word word"), "{}", hit.snippet);
     assert_eq!(hit.highlights.len(), 1);
     assert_eq!(&hit.snippet[hit.highlights[0].clone()], "needle");
     assert_eq!(hit.highlights[0].start, 60);
+}
+
+#[test]
+fn a_snippet_starts_and_ends_with_a_whole_word() {
+    let before = "abcdefg ".repeat(40);
+    let after = "hijklmn ".repeat(40);
+    let text = format!("Long\n{before}needle {after}");
+    let index = build_index(&IndexConfig::default(), &[("a.txt", &text)]);
+    let hit = &search(&index, "needle")[0];
+    assert_eq!(
+        hit.snippet,
+        format!(
+            "{}needle {}hijklmn",
+            "abcdefg ".repeat(7),
+            "hijklmn ".repeat(15)
+        )
+    );
+    assert_eq!(&hit.snippet[hit.highlights[0].clone()], "needle");
+}
+
+#[test]
+fn a_word_that_the_snippet_would_cut_is_left_out() {
+    let text = format!("Long\n{} needle {}", "y".repeat(400), "x".repeat(400));
+    let index = build_index(&IndexConfig::default(), &[("a.txt", &text)]);
+    let hit = &search(&index, "needle")[0];
+    assert_eq!(hit.snippet, "needle");
+    assert_eq!(&hit.snippet[hit.highlights[0].clone()], "needle");
 }
 
 #[test]
