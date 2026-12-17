@@ -528,7 +528,7 @@ fn stamp_draws_on_the_selected_pages_and_keeps_the_structure_tree() {
     let shows = |doc: &CosDoc<'_>, page: &Page| {
         decoded_contents(doc, page)
             .iter()
-            .any(|data| data.windows(7).any(|w| w == b"(DRAFT)"))
+            .any(|data| data.windows(13).any(|w| w == b"/Artifact BMC"))
     };
     let pages = after.pages().unwrap();
     assert!(!shows(&after, &pages[0]));

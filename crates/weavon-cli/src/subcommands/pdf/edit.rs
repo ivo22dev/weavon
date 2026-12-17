@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use weavon::{Error, Result, byte_source::SliceSource, shared::sha256_hex};
 use weavon_cos::{
     CosDoc, CosError, CosLimits, FillOptions, InfoKey, OptimizeOptions, PageRange, Placement, Rect,
-    RedactOptions, RedactTarget, Rotation, Stamp, StampContent, StandardFont, TextStamp, Turn,
+    RedactOptions, RedactTarget, Rotation, Stamp, StampContent, StampFont, TextStamp, Turn,
     crop_pages, extract_pages, fill_form, merge_documents, optimize_pdf, redact_pdf, reorder_pages,
     repair_document, rotate_pages, set_info, stamp_pages,
 };
@@ -25,7 +25,7 @@ pub(super) enum Edit<'a> {
     Merge,
     Repair,
     Fill { values: Vec<Setting>, flatten: bool },
-    Stamp(PageRange, Stamp),
+    Stamp(PageRange, Box<Stamp>),
     Optimize,
     Redact(Vec<RedactTarget>),
 }
@@ -162,7 +162,7 @@ fn parse(args: &[String]) -> Result<Job<'_>> {
             values: forms::settings(&flags)?,
             flatten: flags.on("--flatten"),
         },
-        ("stamp", []) => Edit::Stamp(pages, stamp(&flags)?),
+        ("stamp", []) => Edit::Stamp(pages, Box::new(stamp(&flags)?)),
         ("optimize", []) => Edit::Optimize,
         ("redact", []) => Edit::Redact(redact::targets(&flags)?),
         _ => return Err(usage()),
@@ -203,7 +203,8 @@ fn stamp(flags: &Flags<'_>) -> Result<Stamp> {
         None if matches!(placement, Placement::Center | Placement::Diagonal) => 48.0,
         None => 12.0,
     };
-    let content = TextStamp::new(text, StandardFont::Helvetica, size);
+    let font = StampFont::Embedded(super::font::arimo(text)?);
+    let content = TextStamp::new(text, font, size);
     let mut stamp = Stamp::new(StampContent::Text(content));
     stamp.placement = placement;
     if let Some(opacity) = flags.one("--opacity") {

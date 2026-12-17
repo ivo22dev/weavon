@@ -74,6 +74,8 @@ mod serialize;
 #[cfg(feature = "document")]
 mod stamp;
 #[cfg(feature = "document")]
+mod stamp_font;
+#[cfg(feature = "document")]
 mod stream;
 #[cfg(feature = "document")]
 mod text;
@@ -108,5 +110,6 @@ pub use {
     stamp::{
         ImageStamp, Layer, Placement, Stamp, StampContent, StampImage, TextStamp, stamp_pages,
     },
+    stamp_font::{EmbeddedFont, StampFont},
     xref::{Revision, XrefEntry, XrefKind},
 };

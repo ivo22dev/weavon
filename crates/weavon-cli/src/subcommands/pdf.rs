@@ -6,6 +6,8 @@ mod edit;
 #[cfg(feature = "pdf-edit")]
 mod flags;
 #[cfg(feature = "pdf-edit")]
+mod font;
+#[cfg(feature = "pdf-edit")]
 mod forms;
 #[cfg(feature = "pdf-edit")]
 mod redact;
