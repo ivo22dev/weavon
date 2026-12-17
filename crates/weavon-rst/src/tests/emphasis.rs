@@ -1,4 +1,4 @@
-//! Pandoc 3.14 gave each expected document.
+//! The Pandoc oracle gave each expected document.
 
 use weavon_ast::{Block, Inline};
 use weavon_core::{Context, PureHost};

@@ -1,4 +1,4 @@
-//! Pandoc 3.14 gave each expected text with `SOURCE_DATE_EPOCH` set, or
+//! The Pandoc oracle gave each expected text with `SOURCE_DATE_EPOCH` set, or
 //! from the clock of one run for the fractions.
 
 use weavon_ast::{Block, Inline};

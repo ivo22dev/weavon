@@ -1,4 +1,4 @@
-//! Pandoc 3.14 gave each expected text.
+//! The Pandoc oracle gave each expected text.
 
 use weavon_ast::{Block, Cell, ColSpec, ColWidth, Inline, Row, Table, TableBody, TableHead};
 use weavon_core::{WrapOption, WriterOptions};
