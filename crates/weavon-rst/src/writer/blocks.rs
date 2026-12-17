@@ -50,6 +50,9 @@ impl Writer<'_> {
     ) -> Result<()> {
         self.check_depth(depth)?;
         let mut prev = None;
+        // A blank line comes before the next text that is not empty.
+        let mut blank = true;
+        let mut after_comment = false;
         let mut section_levels = Vec::new();
         for block in blocks {
             let level = if compact_headings && let Block::Header(b) = block {
@@ -63,16 +66,26 @@ impl Writer<'_> {
                 None
             };
             let mut doc = self.block(block, depth + 1, level)?;
-            if matches!(block, Block::BlockQuote(_)) && prev.is_some_and(takes_indent) {
+            let comment = !after_comment
+                && matches!(block, Block::BlockQuote(_))
+                && prev.is_some_and(takes_indent);
+            if comment {
                 doc = literal("..").above_blank(doc);
             }
+            after_comment = comment;
             if prev.is_none() && leads_with_blank(block) {
                 out.push(blankline());
             }
-            if joins_with_blank(prev, block) {
-                out.push_below_blank(doc);
+            blank |= leads_with_blank(block);
+            if doc.is_empty() {
+                blank |= ends_with_blank(block);
             } else {
-                out.push_below(doc);
+                if blank {
+                    out.push_below_blank(doc);
+                } else {
+                    out.push_below(doc);
+                }
+                blank = ends_with_blank(block);
             }
             prev = Some(block);
         }
@@ -331,10 +344,6 @@ pub(super) fn code_language(attr: &Attr) -> Option<&str> {
 /// Whether a raw block in `format` goes into the output as it is.
 fn is_rst(format: &Format) -> bool {
     format == FormatId::Rst
-}
-
-fn joins_with_blank(prev: Option<&Block>, block: &Block) -> bool {
-    prev.is_none_or(ends_with_blank) || leads_with_blank(block)
 }
 
 pub(super) fn leads_with_blank(block: &Block) -> bool {
