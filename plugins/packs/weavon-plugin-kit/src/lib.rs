@@ -2,11 +2,16 @@
 //! each block when it ends ([`doc`]), a bounded XML parse ([`xml`]), and a
 //! converter from XML elements to Pandoc blocks with a table of element
 //! roles ([`markup`]).
+//!
+//! The feature `testing` adds the module `testing`, the helpers of the host
+//! tests and the WebAssembly tests of a plugin.
 
 #![forbid(unsafe_code)]
 
 pub mod doc;
 pub mod markup;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod xml;
 
 use weavon_plugin_sdk::{Error, Failure, Input};

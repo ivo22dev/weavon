@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["weavon-plugin-sdk", "weavon-plugin-kit", "mail", "iwork", "ebooks"]
+members = ["weavon-plugin-sdk", "weavon-plugin-kit", "mail", "iwork", "ebooks", "xml"]
 
 [workspace.package]
 version = "0.1.0"
