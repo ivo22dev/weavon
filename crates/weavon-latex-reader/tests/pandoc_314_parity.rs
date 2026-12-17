@@ -1940,4 +1940,23 @@ mod tests {
             "[ Div\n    ( \"\" , [ \"theorem\" ] , [] )\n    [ Para\n        [ Strong [ Str \"Theorem\" , Space , Str \"1\" ]\n        , Space\n        , Str \"(n).\"\n        , Space\n        , Space\n        , Emph [ Str \"a\" ]\n        ]\n    ]\n, Para [ Str \"q\" ]\n]\n",
         );
     }
+
+    #[test]
+    fn a_document_environment_keeps_its_end_code_in_a_macro() {
+        assert_ok(
+            "latex",
+            "\\NewDocumentEnvironment{foo}{}{[}{]}\\begin{foo}a one\\end{foo}\n",
+            "[ Para\n    [ Span ( \"\" , [] , [] ) [ Str \"[a\" , Space , Str \"one]\" ] ]\n]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\NewDocumentEnvironment{foo}{m}{A#1}{B#1}\\begin{foo}{z}x\\def\\pandocxparseenvendfoo{Q}\\end{foo} \\pandocxparseenvendfoo\n",
+            "[ Para [ Span ( \"\" , [] , [] ) [ Str \"AzxQ\" ] ] ]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\NewDocumentEnvironment{foo}{}{A}{B}\\end{foo}\n",
+            "[]\n",
+        );
+    }
 }
