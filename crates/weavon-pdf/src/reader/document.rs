@@ -7,12 +7,17 @@
 //! time. Fixed limits bound the work and the memory for hostile input,
 //! also when the caller sets no deadline. The object cache keeps each
 //! object and each failure, so a lookup does each parse one time only.
+//!
+//! The file is a slice in memory, or a [`ByteSource`] that the reader
+//! reads one window at a time. A reader of many pages trims the object
+//! cache between pages, so its memory does not grow with the page count.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use weavon_ast::SortCold as _;
 
+use weavon_core::byte_source::ByteSource;
 use weavon_core::{Context, Password};
 
 use crate::{BoxError, PdfResult as Result};
@@ -22,7 +27,10 @@ use super::decrypt::Decryptor;
 use super::filters::{self, FilterError};
 use super::parser::{Dict, Object, Parser, Stream, Token, find, parse_error, rfind};
 
+mod input;
 mod xref;
+
+use input::{FIRST_WINDOW, Input};
 
 /// The largest input that the reader accepts, also when the context limit
 /// is higher.
@@ -50,13 +58,22 @@ const MAX_PAGE_DEPTH: usize = 64;
 const LEX_FACTOR: usize = 4;
 /// The bytes that the object parser can lex in addition.
 const LEX_BASE: usize = 1 << 20;
+/// A parse of a window of a source that reads to this many bytes before
+/// the end of the window reads again with a larger window.
+const WINDOW_MARGIN: usize = 64;
+/// After a page, a reader of pages drops the object cache when it holds
+/// more objects than this.
+const MAX_CACHED_OBJECTS: usize = 1024;
+/// After a page, a reader of pages drops the decoded object streams when
+/// they hold more bytes than this.
+const MAX_CACHED_STREAM_BYTES: usize = 4 << 20;
 
 #[derive(Clone, Copy, Debug)]
 enum Entry {
     /// An object at a byte offset.
     Offset(usize),
     /// An object in an object stream: the stream number and the index.
-    Packed { stream: u32, index: usize },
+    Packed { stream: u32, index: u32 },
 }
 
 /// A decoded object stream.
@@ -67,6 +84,24 @@ struct ObjectStream {
     objects: Vec<(u32, usize)>,
     /// The index in `objects` of each object number.
     index: HashMap<u32, usize>,
+}
+
+/// The attributes that a page takes from the nodes above it in the page
+/// tree, as the objects of the tree.
+#[derive(Clone, Default)]
+struct Inherited {
+    resources: Option<Object>,
+    media_box: Option<Object>,
+    crop_box: Option<Object>,
+    rotate: Option<Object>,
+}
+
+/// A leaf of the page tree: the page dictionary object, maybe a reference,
+/// and the attributes of its parent. Siblings share the attributes.
+#[derive(Clone)]
+pub(crate) struct PageNode {
+    object: Object,
+    inherited: Rc<Inherited>,
 }
 
 /// One page of the page tree with its inherited attributes.
@@ -100,16 +135,18 @@ pub(crate) struct Filters {
 
 /// An open PDF file.
 pub(crate) struct Document<'a> {
-    bytes: &'a [u8],
+    input: Input<'a>,
     context: &'a Context,
     max_depth: usize,
     header_offset: usize,
-    entries: crate::U32Map<Entry>,
+    entries: xref::Entries,
     pub(crate) trailer: Dict,
     crypt: Option<Decryptor>,
     /// Each loaded object, or the error of its parse.
     cache: crate::U32Map<Result<Object>>,
     object_streams: crate::U32Map<Rc<ObjectStream>>,
+    /// The decoded bytes of the streams in `object_streams`.
+    object_stream_bytes: usize,
     resolving: Vec<u32>,
     loaded: usize,
     /// The bytes that all streams can still decode to.
@@ -140,7 +177,22 @@ impl<'a> Document<'a> {
     /// Opens a file. An encrypted file opens with `password`, as the user
     /// password or as the owner password.
     pub(crate) fn open(bytes: &'a [u8], context: &'a Context, password: &Password) -> Result<Self> {
-        let mut document = Self::open_raw(bytes, context)?;
+        Self::open_input(Input::Memory(bytes), context, password)
+    }
+
+    /// Opens a file that the reader reads one window at a time from
+    /// `source`.
+    pub(crate) fn open_source(
+        source: &'a dyn ByteSource,
+        context: &'a Context,
+        password: &Password,
+    ) -> Result<Self> {
+        let len = usize::try_from(source.len()).unwrap_or(usize::MAX);
+        Self::open_input(Input::Source { source, len }, context, password)
+    }
+
+    fn open_input(input: Input<'a>, context: &'a Context, password: &Password) -> Result<Self> {
+        let mut document = Self::open_raw_input(input, context)?;
         if document.is_encrypted() {
             let encrypt = document
                 .trailer
@@ -176,26 +228,32 @@ impl<'a> Document<'a> {
     /// Opens a file without rejecting `/Encrypt`, so compliance checkers can
     /// inspect the trailer and report encryption as a structured failure.
     pub(crate) fn open_raw(bytes: &'a [u8], context: &'a Context) -> Result<Self> {
-        if bytes.len() as u64 > context.limits.max_input_size || bytes.len() > MAX_INPUT {
+        Self::open_raw_input(Input::Memory(bytes), context)
+    }
+
+    fn open_raw_input(input: Input<'a>, context: &'a Context) -> Result<Self> {
+        let len = input.len();
+        if len as u64 > context.limits.max_input_size || len > MAX_INPUT {
             return Err(parse_error(format!(
                 "the input exceeds {} bytes",
                 context.limits.max_input_size.min(MAX_INPUT as u64)
             )));
         }
-        let head = &bytes[..bytes.len().min(1024)];
-        let Some(header_offset) = find(head, b"%PDF-", 0) else {
+        let head = input.window(0, 1024)?;
+        let Some(header_offset) = find(&head[..head.len().min(1024)], b"%PDF-", 0) else {
             return Err(parse_error("the input is not a PDF file: no %PDF- header"));
         };
         let mut document = Document {
-            bytes,
+            input,
             context,
             max_depth: context.limits.max_nesting_depth.clamp(1, 64),
             header_offset,
-            entries: crate::U32Map::new(),
+            entries: xref::Entries::default(),
             trailer: Dict::new(),
             crypt: None,
             cache: crate::U32Map::new(),
             object_streams: crate::U32Map::new(),
+            object_stream_bytes: 0,
             resolving: Vec::new(),
             loaded: 0,
             decode_budget: MAX_DECODED,
@@ -239,9 +297,9 @@ impl<'a> Document<'a> {
         stream: &Stream,
         crypt: Option<&str>,
     ) -> Result<Option<Cow<'a, [u8]>>> {
-        let raw = self.bytes.get(stream.data.clone()).unwrap_or_default();
+        let raw = self.input.bytes(stream.data.clone())?;
         let Some((id, generation)) = stream.crypt else {
-            return Ok(Some(Cow::Borrowed(raw)));
+            return Ok(Some(raw));
         };
         let kind = self.lookup(&stream.dict, "Type")?;
         let cipher = match &self.crypt {
@@ -250,8 +308,8 @@ impl<'a> Document<'a> {
         };
         match cipher {
             Some(_) if raw.len() > MAX_STREAM => Err(limit_error()),
-            Some(cipher) => Ok(cipher.decrypt(raw, self.context)?.map(Cow::Owned)),
-            None => Ok(Some(Cow::Borrowed(raw))),
+            Some(cipher) => Ok(cipher.decrypt(&raw, self.context)?.map(Cow::Owned)),
+            None => Ok(Some(raw)),
         }
     }
 
@@ -278,7 +336,7 @@ impl<'a> Document<'a> {
     /// decoded streams.
     pub(crate) fn source_bytes(&self) -> usize {
         let decoded = MAX_DECODED - self.decode_budget;
-        self.bytes.len().saturating_add(decoded)
+        self.input.len().saturating_add(decoded)
     }
 
     fn lex_limit(&self) -> usize {
@@ -316,7 +374,7 @@ impl<'a> Document<'a> {
         if self.resolving.contains(&id) {
             return Err(parse_error(format!("object {id} refers to itself")));
         }
-        let Some(entry) = self.entries.get(&id).copied() else {
+        let Some(entry) = self.entries.get(id) else {
             return Ok(Object::Null);
         };
         self.loaded += 1;
@@ -376,36 +434,65 @@ impl<'a> Document<'a> {
     }
 
     fn parse_indirect_at(&mut self, offset: usize, expect: Option<u32>) -> Result<Object> {
-        if offset >= self.bytes.len() {
+        if offset >= self.input.len() {
             return Err(parse_error("an object offset is outside the file"));
         }
         self.check_lexed()?;
-        let bytes = self.bytes;
-        let mut parser = Parser::new(bytes, offset, self.max_depth);
-        let header = (
-            parser.lexer.next(),
-            parser.lexer.next(),
-            parser.lexer.next(),
-        );
-        let (object, generation) = match header {
-            (
-                Ok(Some(Token::Int(id))),
-                Ok(Some(Token::Int(generation))),
-                Ok(Some(Token::Keyword(b"obj"))),
-            ) => {
-                let generation = u16::try_from(generation).unwrap_or_default();
-                if expect.is_some_and(|expect| i64::from(expect) != id) {
-                    (
-                        Err(parse_error("an object number does not match")),
-                        generation,
-                    )
-                } else {
-                    (parser.object(), generation)
+        let mut size = FIRST_WINDOW;
+        let (object, generation, end, data) = loop {
+            let window = self.input.window(offset, size)?;
+            let mut parser = Parser::new(&window, offset - window.base, self.max_depth);
+            let header = (
+                parser.lexer.next(),
+                parser.lexer.next(),
+                parser.lexer.next(),
+            );
+            let (object, generation) = match header {
+                (
+                    Ok(Some(Token::Int(id))),
+                    Ok(Some(Token::Int(generation))),
+                    Ok(Some(Token::Keyword(b"obj"))),
+                ) => {
+                    let generation = u16::try_from(generation).unwrap_or_default();
+                    if expect.is_some_and(|expect| i64::from(expect) != id) {
+                        (
+                            Err(parse_error("an object number does not match")),
+                            generation,
+                        )
+                    } else {
+                        (parser.object(), generation)
+                    }
                 }
+                _ => (Err(parse_error("an object header is not valid")), 0),
+            };
+            let end = parser.lexer.pos;
+            let mut read = end;
+            let mut data = None;
+            if let Ok(Object::Dict(_)) = object {
+                while window
+                    .get(read)
+                    .is_some_and(|&b| super::parser::is_white(b))
+                {
+                    read += 1;
+                }
+                if window.get(read..).is_some_and(|s| s.starts_with(b"stream")) {
+                    let mut position = read + 6;
+                    if window.get(position) == Some(&b'\r') {
+                        position += 1;
+                    }
+                    if window.get(position) == Some(&b'\n') {
+                        position += 1;
+                    }
+                    data = Some(window.base + position);
+                }
+                read += b"stream\r\n".len();
             }
-            _ => (Err(parse_error("an object header is not valid")), 0),
+            if window.complete || read + WINDOW_MARGIN <= window.len() {
+                break (object, generation, window.base + end, data);
+            }
+            size = size.saturating_mul(4);
         };
-        self.charge_lexed(offset, parser.lexer.pos)?;
+        self.charge_lexed(offset, end)?;
         let mut object = object?;
         let crypt = match (&self.crypt, expect) {
             (Some(crypt), Some(id)) => {
@@ -417,27 +504,9 @@ impl<'a> Document<'a> {
         let Object::Dict(dict) = object else {
             return Ok(object);
         };
-        let mut position = parser.lexer.pos;
-        while bytes
-            .get(position)
-            .is_some_and(|&b| super::parser::is_white(b))
-        {
-            position += 1;
-        }
-        if !bytes
-            .get(position..)
-            .is_some_and(|s| s.starts_with(b"stream"))
-        {
+        let Some(start) = data else {
             return Ok(Object::Dict(dict));
-        }
-        position += 6;
-        if bytes.get(position) == Some(&b'\r') {
-            position += 1;
-        }
-        if bytes.get(position) == Some(&b'\n') {
-            position += 1;
-        }
-        let start = position;
+        };
         let length = match dict.get("Length") {
             Some(Object::Ref(id, _)) => {
                 let id = *id;
@@ -449,29 +518,17 @@ impl<'a> Document<'a> {
         let declared = length
             .and_then(|length| usize::try_from(length).ok())
             .and_then(|length| start.checked_add(length))
-            .filter(|&end| end <= bytes.len())
-            .filter(|&end| {
-                let mut after = end;
-                while bytes
-                    .get(after)
-                    .is_some_and(|&b| super::parser::is_white(b))
-                {
-                    after += 1;
-                }
-                bytes
-                    .get(after..)
-                    .is_some_and(|s| s.starts_with(b"endstream"))
-            });
+            .filter(|&end| end <= self.input.len());
         let end = match declared {
-            Some(end) => end,
-            None => {
-                let Some(mut end) = self.endstream_after(start) else {
+            Some(end) if self.endstream_at(end)? => end,
+            _ => {
+                let Some(mut end) = self.endstream_after(start)? else {
                     return Err(parse_error("a stream has no endstream"));
                 };
-                if end > start && bytes.get(end - 1) == Some(&b'\n') {
+                if end > start && self.input.byte(end - 1)? == Some(b'\n') {
                     end -= 1;
                 }
-                if end > start && bytes.get(end - 1) == Some(&b'\r') {
+                if end > start && self.input.byte(end - 1)? == Some(b'\r') {
                     end -= 1;
                 }
                 end
@@ -482,6 +539,27 @@ impl<'a> Document<'a> {
             data: start..end,
             crypt,
         })))
+    }
+
+    /// Returns `true` when `endstream` follows `at` after white space.
+    fn endstream_at(&self, at: usize) -> Result<bool> {
+        let mut size = FIRST_WINDOW;
+        loop {
+            let window = self.input.window(at, size)?;
+            let mut position = at - window.base;
+            while window
+                .get(position)
+                .is_some_and(|&b| super::parser::is_white(b))
+            {
+                position += 1;
+            }
+            if window.complete || position + b"endstream".len() <= window.len() {
+                return Ok(window
+                    .get(position..)
+                    .is_some_and(|s| s.starts_with(b"endstream")));
+            }
+            size = size.saturating_mul(4);
+        }
     }
 
     fn object_stream(&mut self, id: u32) -> Result<Rc<ObjectStream>> {
@@ -522,6 +600,7 @@ impl<'a> Document<'a> {
             index.entry(packed).or_insert(objects.len());
             objects.push((packed, offset));
         }
+        self.object_stream_bytes = self.object_stream_bytes.saturating_add(data.len());
         let stream = Rc::new(ObjectStream {
             data,
             first,
@@ -532,9 +611,9 @@ impl<'a> Document<'a> {
         Ok(stream)
     }
 
-    fn packed(&mut self, stream: u32, index: usize, id: u32) -> Result<Object> {
+    fn packed(&mut self, stream: u32, index: u32, id: u32) -> Result<Object> {
         let stream = self.object_stream(stream)?;
-        let offset = match stream.objects.get(index) {
+        let offset = match stream.objects.get(index as usize) {
             Some(&(packed, offset)) if packed == id => offset,
             _ => match stream.index.get(&id).and_then(|&f| stream.objects.get(f)) {
                 Some(&(_, offset)) => offset,
@@ -666,24 +745,64 @@ impl<'a> Document<'a> {
     }
 
     /// Returns the pages in order. A cycle in the page tree is an error.
+    pub(crate) fn pages(&mut self) -> Result<Vec<Page>> {
+        let mut pages = Vec::new();
+        self.walk_pages(|document, node, dict| {
+            pages.push(document.page_of(&node, dict)?);
+            Ok(())
+        })?;
+        Ok(pages)
+    }
+
+    /// Returns the leaves of the page tree in order, without their pages,
+    /// so a reader of many pages keeps one page at a time.
+    pub(crate) fn page_nodes(&mut self) -> Result<Vec<PageNode>> {
+        let mut nodes = Vec::new();
+        self.walk_pages(|document, node, _| {
+            nodes.push(node);
+            document.trim_cache();
+            Ok(())
+        })?;
+        Ok(nodes)
+    }
+
+    /// Returns the page of a leaf of the page tree.
+    pub(crate) fn page(&mut self, node: &PageNode) -> Result<Page> {
+        let Some(dict) = self.resolve(&node.object)?.shared_dict().cloned() else {
+            return Err(parse_error("a page is not a dictionary"));
+        };
+        self.page_of(node, dict)
+    }
+
+    /// Drops the cached objects and the decoded object streams when they
+    /// are more than a fixed size, so the cache of a reader of many pages
+    /// does not grow with the page count.
+    pub(crate) fn trim_cache(&mut self) {
+        if self.cache.len() > MAX_CACHED_OBJECTS {
+            self.cache.clear();
+        }
+        if self.object_stream_bytes > MAX_CACHED_STREAM_BYTES {
+            self.object_streams.clear();
+            self.object_stream_bytes = 0;
+        }
+    }
+
+    /// Calls `leaf` for each leaf of the page tree in order, with the
+    /// dictionary of the leaf.
     ///
     /// Each node of the tree is one entry on the stack. The node limit
     /// applies before the kids of a node go on the stack. The inherited
     /// attributes are shared objects, so a node with many kids copies
     /// pointers only.
-    pub(crate) fn pages(&mut self) -> Result<Vec<Page>> {
-        #[derive(Clone, Default)]
-        struct Inherited {
-            resources: Option<Object>,
-            media_box: Option<Object>,
-            crop_box: Option<Object>,
-            rotate: Option<Object>,
-        }
+    fn walk_pages(
+        &mut self,
+        mut leaf: impl FnMut(&mut Self, PageNode, Rc<Dict>) -> Result<()>,
+    ) -> Result<()> {
         let catalog = self.catalog()?;
         let Some(root) = catalog.get("Pages").cloned() else {
             return Err(parse_error("the document catalog has no /Pages tree"));
         };
-        let mut pages = Vec::new();
+        let mut leaves = 0usize;
         let mut visited = HashSet::new();
         let mut stack = vec![(root, Rc::new(Inherited::default()), 0usize)];
         let mut nodes = 0usize;
@@ -711,26 +830,6 @@ impl<'a> Document<'a> {
                 }
                 continue;
             };
-            let mut inherited = inherited;
-            // A null value is the same as no entry, so the node keeps the
-            // value of its parent (ISO 32000-1, 7.3.9).
-            let mut own = |key| {
-                let value = dict.get(key)?;
-                let null = self.resolve(value).is_ok_and(|value| value.is_null());
-                (!null).then(|| value.clone())
-            };
-            if let Some(resources) = own("Resources") {
-                Rc::make_mut(&mut inherited).resources = Some(resources);
-            }
-            if let Some(media_box) = own("MediaBox") {
-                Rc::make_mut(&mut inherited).media_box = Some(media_box);
-            }
-            if let Some(crop_box) = own("CropBox") {
-                Rc::make_mut(&mut inherited).crop_box = Some(crop_box);
-            }
-            if let Some(rotate) = own("Rotate") {
-                Rc::make_mut(&mut inherited).rotate = Some(rotate);
-            }
             let kind = dict.get("Type").and_then(Object::as_name);
             let kids = dict.get("Kids").cloned();
             if depth == 0 {
@@ -766,51 +865,90 @@ impl<'a> Document<'a> {
                         "the page tree has more than {MAX_PAGE_NODES} nodes"
                     )));
                 }
+                let mut inherited = inherited;
+                self.inherit(&mut inherited, &dict);
                 for kid in kids.iter().rev() {
                     stack.push((kid.clone(), Rc::clone(&inherited), depth + 1));
                 }
                 continue;
             }
-            if pages.len() >= MAX_PAGES {
+            if leaves >= MAX_PAGES {
                 return Err(parse_error(format!(
                     "the document has more than {MAX_PAGES} pages"
                 )));
             }
-            let resources = match &inherited.resources {
-                Some(resources) => match self.resolve(resources)? {
-                    Object::Dict(dict) => dict,
-                    _ => empty_dict(),
+            leaves += 1;
+            leaf(
+                self,
+                PageNode {
+                    object: node,
+                    inherited,
                 },
-                None => empty_dict(),
-            };
-            let media_box = match &inherited.media_box {
-                Some(media_box) => self.rectangle(media_box)?,
-                None => None,
-            }
-            .unwrap_or([0.0, 0.0, 612.0, 792.0]);
-            // `read_pdf` does not use these entries, so a broken one counts
-            // as absent and does not stop the document.
-            let crop_box = match &inherited.crop_box {
-                Some(crop_box) => self.rectangle(crop_box).ok().flatten(),
-                None => None,
-            };
-            let rotate = match &inherited.rotate {
-                Some(rotate) => self.resolve(rotate).ok().and_then(|rotate| rotate.as_i64()),
-                None => None,
-            };
-            pages.push(Page {
-                id,
                 dict,
-                resources,
-                media_box,
-                crop_box,
-                rotate: rotate.unwrap_or(0),
-            });
+            )?;
         }
         if !saw_valid_root {
             return Err(parse_error("the /Pages tree is missing or invalid"));
         }
-        Ok(pages)
+        Ok(())
+    }
+
+    /// Puts the attributes of `dict` in place of the attributes that it
+    /// inherits. A null value is the same as no entry, so the node keeps
+    /// the value of its parent (ISO 32000-1, 7.3.9).
+    fn inherit(&mut self, inherited: &mut Rc<Inherited>, dict: &Dict) {
+        let mut own = |key| {
+            let value = dict.get(key)?;
+            let null = self.resolve(value).is_ok_and(|value| value.is_null());
+            (!null).then(|| value.clone())
+        };
+        if let Some(resources) = own("Resources") {
+            Rc::make_mut(inherited).resources = Some(resources);
+        }
+        if let Some(media_box) = own("MediaBox") {
+            Rc::make_mut(inherited).media_box = Some(media_box);
+        }
+        if let Some(crop_box) = own("CropBox") {
+            Rc::make_mut(inherited).crop_box = Some(crop_box);
+        }
+        if let Some(rotate) = own("Rotate") {
+            Rc::make_mut(inherited).rotate = Some(rotate);
+        }
+    }
+
+    fn page_of(&mut self, node: &PageNode, dict: Rc<Dict>) -> Result<Page> {
+        let mut inherited = Rc::clone(&node.inherited);
+        self.inherit(&mut inherited, &dict);
+        let resources = match &inherited.resources {
+            Some(resources) => match self.resolve(resources)? {
+                Object::Dict(dict) => dict,
+                _ => empty_dict(),
+            },
+            None => empty_dict(),
+        };
+        let media_box = match &inherited.media_box {
+            Some(media_box) => self.rectangle(media_box)?,
+            None => None,
+        }
+        .unwrap_or([0.0, 0.0, 612.0, 792.0]);
+        // `read_pdf` does not use these entries, so a broken one counts
+        // as absent and does not stop the document.
+        let crop_box = match &inherited.crop_box {
+            Some(crop_box) => self.rectangle(crop_box).ok().flatten(),
+            None => None,
+        };
+        let rotate = match &inherited.rotate {
+            Some(rotate) => self.resolve(rotate).ok().and_then(|rotate| rotate.as_i64()),
+            None => None,
+        };
+        Ok(Page {
+            id: node.object.ref_id(),
+            dict,
+            resources,
+            media_box,
+            crop_box,
+            rotate: rotate.unwrap_or(0),
+        })
     }
 
     pub(crate) fn rectangle(&mut self, object: &Object) -> Result<Option<[f64; 4]>> {
