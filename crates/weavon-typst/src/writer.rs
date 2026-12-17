@@ -292,7 +292,7 @@ impl Renderer<'_> {
                         Start::Markup
                     } else {
                         docs.extend([space(), literal("\\"), space()]);
-                        Start::Line
+                        Start::LineBlockBreak
                     };
                     docs.push(self.inline_run(line, depth, start)?);
                 }
@@ -590,12 +590,7 @@ impl Renderer<'_> {
             }
             Inline::Cite(b) => {
                 let (_, inlines) = &**b;
-                let inner = if start == Some(Start::Mark) {
-                    Start::Mark
-                } else {
-                    Start::Markup
-                };
-                self.inline_run(inlines, depth, inner)?
+                self.inline_run(inlines, depth, Start::through(start))?
             }
         })
     }
@@ -644,9 +639,10 @@ impl Renderer<'_> {
             .collect::<Vec<_>>()
             .join(", ");
         let mark = attr.has_class("mark");
-        let inner = match start {
-            Some(Start::Mark) if attr.id.is_empty() && !mark && args.is_empty() => Start::Mark,
-            _ => Start::Markup,
+        let inner = if attr.id.is_empty() && !mark && args.is_empty() {
+            Start::through(start)
+        } else {
+            Start::Markup
         };
         let mut body = self.inline_run(inlines, depth, inner)?;
         if mark {

@@ -11,7 +11,18 @@ pub(super) enum Start {
     Mark,
     /// Other markup or a new line. Pandoc escapes `(`.
     Markup,
-    Line,
+    LineBlockBreak,
+}
+
+impl Start {
+    /// The start of the inlines of a span or a citation that writes no markup
+    /// of its own.
+    pub(super) fn through(start: Option<Self>) -> Self {
+        match start {
+            Some(Self::Mark) => Self::Mark,
+            _ => Self::Markup,
+        }
+    }
 }
 
 pub(super) fn markup(text: &str, smart: bool, start: Option<Start>) -> Doc {
