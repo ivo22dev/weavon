@@ -103,7 +103,7 @@ const MAX_QUOTE_DEPTH: usize = 16;
 /// The characters U+0080 to U+009F of text are the characters of Windows
 /// code page 1252 with the same byte, as for Pandoc. A byte that the code page
 /// does not define gives `?`.
-pub fn legacy_character(c: char) -> char {
+fn legacy_character(c: char) -> char {
     #[rustfmt::skip]
     const CP1252: [char; 32] = [
         '\u{20ac}', '?', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}', '\u{2021}',
@@ -149,7 +149,7 @@ fn convert(chars: &[char], mode: TextMode, special: &mut Special, depth: usize, 
             flush(&mut word, out);
             let mut newline = false;
             while let Some(&next) = chars.get(index).filter(|next| is_space(**next)) {
-                newline |= next == '\n' || next == '\r';
+                newline |= next == '\n';
                 index += 1;
             }
             out.push(if newline {
