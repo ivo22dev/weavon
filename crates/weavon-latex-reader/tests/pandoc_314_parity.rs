@@ -1911,4 +1911,33 @@ mod tests {
             "[ Para\n    [ Str \"a\"\n    , Space\n    , Strong [ Str \"<\" ]\n    , Str \"all>\"\n    , Span ( \"\" , [] , [] ) [ Str \"x\" ]\n    , Space\n    , Str \"b\"\n    ]\n]\n",
         );
     }
+
+    #[test]
+    fn a_definition_in_an_option_stays_after_the_option() {
+        assert_ok(
+            "latex",
+            "\\begin{description}\\item[\\def\\x{Y}k] b \\x\\end{description}\\x\n",
+            "[ DefinitionList\n    [ ( [ Str \"k\" ]\n      , [ [ Para [ Str \"b\" , Space , Str \"Y\" ] ] ]\n      )\n    ]\n]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\cite[\\def\\x{q}]{a}\\x\n",
+            "[ Para\n    [ Cite\n        [ Citation\n            { citationId = \"a\"\n            , citationPrefix = []\n            , citationSuffix = []\n            , citationMode = NormalCitation\n            , citationNoteNum = 0\n            , citationHash = 0\n            }\n        ]\n        [ RawInline (Format \"latex\") \"\\\\cite[\\\\def\\\\x{q}]{a}\" ]\n    , Str \"q\"\n    ]\n]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\begin{proof}[\\def\\x{q}P]a\\end{proof}\\x\n",
+            "[ Div\n    ( \"\" , [ \"proof\" ] , [] )\n    [ Para\n        [ Emph [ Str \"P.\" ] , Space , Str \"a\" , Str \"\\160\\9723\" ]\n    ]\n, Para [ Str \"q\" ]\n]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\begin{itemize}\\item[\\def\\x{Y}k] b \\x\\end{itemize}\n",
+            "[ BulletList [ [ Para [ Str \"b\" ] ] ] ]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\newtheorem{theorem}{Theorem}\\begin{theorem}[\\def\\x{q}n]a\\end{theorem}\\x\n",
+            "[ Div\n    ( \"\" , [ \"theorem\" ] , [] )\n    [ Para\n        [ Strong [ Str \"Theorem\" , Space , Str \"1\" ]\n        , Space\n        , Str \"(n).\"\n        , Space\n        , Space\n        , Emph [ Str \"a\" ]\n        ]\n    ]\n, Para [ Str \"q\" ]\n]\n",
+        );
+    }
 }
