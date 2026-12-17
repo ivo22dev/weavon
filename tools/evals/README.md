@@ -21,9 +21,10 @@ This folder holds the release checks that measure an editor and an agent, and no
 | `pdf_reference.py` | The reference edit of each PDF operation |
 | `pdf_edit_corpus.py` | The PDF gate, with 10 operations of 50 cases each, and `verify-redaction` |
 | `pdf_corpus.lock` | The frozen SHA-256 of the PDF cases and their inputs |
-| `agent_eval.py` | The run-log reader, the scores, the result table, and the `generate` and `verify` commands of the agent benchmark |
+| `agent_eval.py` | The run-log reader, the scores, the result table, and the `generate`, `run-weavon`, and `verify` commands of the agent benchmark |
 | `agent_fixtures.py` | The input files and the answer key of each agent task and of the clause 4.2 job |
 | `agent_verify.py` | The check of each agent task. It reads the output files and the answer of a run. |
+| `agent_runner.py` | The scripted agent that does each task with the real weavon program |
 | `tasks_v032.json` | The frozen task file. It has 10 Weavon tasks, 10 general tasks, the gates, the clause 4.2 job, and the SHA-256 of the input files. |
 | `tasks_v032.lock` | The SHA-256 of `tasks_v032.json`, in the format of `shasum -a 256 -c` |
 | `test_evals.py` | The tests of the edit gates and the scores. Each gate must pass its reference edit and fail each planted fault. |
@@ -98,6 +99,7 @@ The 20 tasks and the clause 4.2 job read synthetic input files. The `generate` c
 
 ```sh
 python3 tools/evals/agent_eval.py generate FIXTURES
+python3 tools/evals/agent_eval.py run-weavon FIXTURES RUN --weavon target/debug/weavon --tool-set weavon
 python3 tools/evals/agent_eval.py verify FIXTURES RUN --json report.json --verified-log verified.jsonl
 ```
 
@@ -108,6 +110,8 @@ A run uses one model and one tool set, and it writes one run folder.
 - `RUN/run.jsonl` is the run log.
 
 The `verify` command does not trust the `result` records. It opens the output files and reads the answers, and it compares them with the answer key of each task. For example, it compares each paragraph and each run format of `memo-edited.docx` with the input, and it runs `verify_redaction` on the redacted PDF. A task also fails when an input file changed, when it has more than `task_calls_max` tool calls (6), or when it uses more than `task_tokens_max` tokens (200,000). The clause 4.2 job passes when the log has at most 6 tool calls, the edited copy changes only clause 4.2 of the one right contract, and each other file keeps its bytes. The command exits with 0 only when each job passes. The `--verified-log` option writes a copy of the log with the verified results, for the `score` command.
+
+The `run-weavon` command does each job with the real weavon program through a scripted agent. The `weavon` tool set talks to `weavon mcp`, and the `baseline` tool set runs weavon commands. When a step has no weavon tool, the task fails, and the log records the reason. The scripted agent is not a model, so its token counts are estimates. An estimate is the number of UTF-8 bytes of each request and response, divided by 4.
 
 ## Change a gate
 
@@ -130,3 +134,4 @@ python3 -B -m unittest discover -s tools/evals -p 'test_*.py'
 - No test opens an output in Microsoft Office, LibreOffice, `qpdf`, or veraPDF. The gates check the package and the PDF syntax, and not the result in those programs.
 - The PDF inputs come from 10 synthetic producer styles. They are not files from real producers.
 - The input files of the 20 tasks are synthetic. Claim M11b asks for 10 of the 20 tasks from an outside source.
+- `weavon pdf merge` and `weavon pdf rotate` need the `pdf-edit` feature, so `run-weavon` fails task G08 with a default build.

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import agent_eval as ae
 import agent_fixtures as fx
+import agent_runner as runner
 import agent_verify as av
 import office_structure as structure
 import office_text as text
@@ -167,8 +168,10 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(fx.manifest_digest(fx.manifest(FIXTURES)), manifest["fixtures_sha256"])
         self.assertEqual([task["id"] for task in manifest["tasks"]], TASKS)
 
-    def test_each_task_has_a_check(self) -> None:
+    def test_each_job_has_a_check_and_a_plan_for_each_tool_set(self) -> None:
         self.assertEqual(sorted(av.CHECKS), sorted(TASKS))
+        for tool_set, (_, plans) in runner.PLANS.items():
+            self.assertEqual(sorted(plans), sorted(FIXTURES), tool_set)
 
     def test_each_input_file_opens(self) -> None:
         for job, fixture in FIXTURES.items():
@@ -470,6 +473,41 @@ class LogTest(unittest.TestCase):
         for value in (True, "0", 1.0):
             with self.subTest(value=value), self.assertRaisesRegex(ae.LogError, "call needs exit_code as int"):
                 self.parse({"exit_code": value})
+
+
+class RunnerTest(unittest.TestCase):
+    def test_a_job_with_no_tool_has_no_answer_and_a_failed_result(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fx.write_fixtures(root / "fixtures", {"W03": FIXTURES["W03"]})
+            found, note = runner.run_task("W03", "baseline", root / "no-weavon", root / "fixtures", ["memo.docx"], root / "run")
+            self.assertFalse((root / "run" / "answers").exists())
+            self.assertEqual(av.task_faults("W03", FIXTURES["W03"], root / "run" / "W03", None), ["memo-edited.docx is missing"])
+        self.assertEqual(note, "no tool: the weavon command line has no DOCX edit")
+        self.assertEqual([event["kind"] for event in found], ["usage", "result"])
+        self.assertEqual((found[-1]["success"], found[-1]["note"]), (False, note))
+
+    def test_events_record_each_call_with_its_exit_code_and_token_estimate(self) -> None:
+        calls = [runner.Call("weavon", "read", 0, "x" * 9, "y" * 400), runner.Call("weavon", "edit", 1, "", "refused")]
+        found = runner.events("W03", "weavon", calls, "done", "done")
+        self.assertEqual([(event["kind"], event.get("exit_code")) for event in found[:4:2]], [("call", 0), ("call", 1)])
+        self.assertEqual((found[1]["input_tokens"], found[1]["output_tokens"]), (100, 3))
+        self.assertEqual(found[-1]["success"], True)
+
+    def test_page_footers_select_one_page(self) -> None:
+        markdown = "Intro\n\nPage 11\n\n  ------ ----\n  Region 2026\n  North  455.0\n  ------ ----\n\nPage 12\n"
+        self.assertEqual(runner.table_csv(runner.footer_page(markdown, 12)), "Region,2026\nNorth,455.0\n")
+        with self.assertRaisesRegex(runner.NoTool, "no page footer"):
+            runner.footer_page("Revenue\n\n  North 455.0\n", 12)
+
+    def test_a_tool_error_shows_its_diagnostic_messages(self) -> None:
+        shown = json.dumps({"schema": "weavon.diagnostics", "diagnostics": [{"code": "E_OPTION", "message": "edit changes UTF-8 text files only"}]})
+        self.assertEqual(runner.error_text(shown), "edit changes UTF-8 text files only")
+        self.assertEqual(runner.error_text("plain failure"), "plain failure")
+
+    def test_the_totals_row_moves_to_the_end(self) -> None:
+        table = "| Rep | Units |\n|---|---|\n| TOTAL | 9 |\n| Ada | 4 |\n| Ben | 5 |\n"
+        self.assertEqual(runner.totals_last(table), "| Rep | Units |\n|---|---|\n| Ada | 4 |\n| Ben | 5 |\n| TOTAL | 9 |\n")
 
 
 if __name__ == "__main__":

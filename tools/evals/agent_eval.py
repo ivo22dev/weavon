@@ -20,11 +20,13 @@ a pass.
 
 `generate` writes the input files of each task. `verify` checks the files
 and the answers of one run against the answer keys and the budgets, and
-does not trust the `result` records.
+does not trust the `result` records. `run-weavon` does each task with the
+real weavon program through a scripted agent.
 
 usage: agent_eval.py manifest [--write-lock]
        agent_eval.py generate FIXTURES
        agent_eval.py verify FIXTURES RUN [--json FILE] [--verified-log FILE]
+       agent_eval.py run-weavon FIXTURES RUN [--weavon PROGRAM] [--tool-set weavon|baseline]
        agent_eval.py score LOG... [--json FILE] [--markdown FILE]
 """
 
@@ -32,12 +34,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import statistics
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import agent_fixtures as fx
+import agent_runner
 import agent_verify
 import office_text as text
 import ooxml as o
@@ -323,6 +327,11 @@ def main(argv: list[str] | None = None) -> int:
     checking.add_argument("run", type=Path)
     checking.add_argument("--json", type=Path)
     checking.add_argument("--verified-log", type=Path)
+    runner = sub.add_parser("run-weavon", help="do each job with the real weavon program")
+    runner.add_argument("fixtures", type=Path)
+    runner.add_argument("run", type=Path)
+    runner.add_argument("--weavon", type=Path, default=shutil.which("weavon"))
+    runner.add_argument("--tool-set", choices=list(agent_runner.PLANS), default="weavon")
     scoring = sub.add_parser("score", help="score run logs")
     scoring.add_argument("logs", type=Path, nargs="+")
     scoring.add_argument("--json", type=Path)
@@ -350,6 +359,16 @@ def main(argv: list[str] | None = None) -> int:
             if digest != manifest["fixtures_sha256"]:
                 print(f"agent_eval: {MANIFEST.name} freezes the fixtures SHA-256 {manifest['fixtures_sha256']}")
                 return 1
+            return 0
+        if args.command == "run-weavon":
+            if args.weavon is None or not args.weavon.is_file():
+                print("agent_eval: name the weavon program with --weavon")
+                return 2
+            frozen_fixtures(manifest, args.fixtures)
+            summary = agent_runner.run_all(args.weavon.resolve(), args.fixtures, args.run, args.tool_set, manifest_digest())
+            for job, note, calls in summary:
+                print(f"{job} {calls} calls, {note}")
+            print(f"run-weavon: wrote {args.run / 'run.jsonl'}; check it with `agent_eval.py verify {args.fixtures} {args.run}`")
             return 0
         if args.command == "verify":
             report = verify_run(manifest, manifest_digest(), args.fixtures, args.run)
