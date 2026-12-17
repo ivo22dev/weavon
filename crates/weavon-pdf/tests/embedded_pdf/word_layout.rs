@@ -831,3 +831,33 @@ fn a_word_cell_puts_its_lines_in_the_centre_or_at_the_bottom() {
     let y = |text| origin_of(page, text).1;
     assert_near([y("Mid"), y("Low")], [y("L2"), y("L3")]);
 }
+
+#[test]
+fn a_word_heading_draws_its_fill_and_borders_at_its_indent() {
+    let reader_doc = doc(&[], vec![header(1, "", "Boxed")]);
+    let sources = vec![
+        Source::text("Boxed", TreePath::top(0))
+            .indent(720, 0)
+            .boxed(),
+    ];
+    let pdf = render_word(&reader_doc, Some(flow_scene(&reader_doc, sources)));
+    check_structure(&pdf);
+    let body = text(&pdf);
+    let [[x, y, w, h]] = filled_rects(&body, "1 1 0")[..] else {
+        panic!("one fill");
+    };
+    assert_near([x, w], [104.0, 440.0]);
+    let (text_x, text_y) = text_origins(&pdf)[0];
+    assert_eq!(text_x, 108.0, "the heading starts at its indent");
+    assert!(y < text_y && text_y < y + h, "the text is in the fill");
+    assert_eq!(
+        stroked_lines(&body, "1 0 0").len(),
+        2,
+        "a top and a bottom line"
+    );
+    assert_eq!(
+        stroked_lines(&body, "0 0 1").len(),
+        2,
+        "a line at each side"
+    );
+}
