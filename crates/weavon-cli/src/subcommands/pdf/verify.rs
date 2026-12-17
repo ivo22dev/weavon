@@ -17,7 +17,7 @@ pub(super) fn verify(
         return Err(invalid());
     }
     match op {
-        Edit::Extract(_) | Edit::Reorder(_) | Edit::Merge | Edit::Repair => {
+        Edit::Extract(_) | Edit::Merge | Edit::Repair => {
             return copied(op, docs, output, &pages, sources, saved);
         }
         Edit::Optimize => return optimized(doc, output, &sources[0].0, saved),
@@ -79,6 +79,7 @@ pub(super) fn verify(
                 return Err(invalid());
             }
         }
+        Edit::Reorder(_) => copied(op, docs, output, &pages, sources, saved)?,
         Edit::Fill { values, flatten } => forms::confirm(doc, output, values, *flatten)?,
         Edit::Stamp(range, _) => stamped(doc, output, range, &sources[0].0, saved)?,
         _ => {}

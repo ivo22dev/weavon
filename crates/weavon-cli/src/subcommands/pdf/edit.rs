@@ -7,7 +7,7 @@ use weavon::{Error, Result, byte_source::SliceSource, shared::sha256_hex};
 use weavon_cos::{
     CosDoc, CosLimits, FillOptions, InfoKey, OptimizeOptions, PageRange, Placement, Rect,
     RedactOptions, RedactTarget, Rotation, Stamp, StampContent, StandardFont, TextStamp, Turn,
-    crop_pages, extract_pages, fill_form, merge_documents, optimize_pdf, redact_pdf,
+    crop_pages, extract_pages, fill_form, merge_documents, optimize_pdf, redact_pdf, reorder_pages,
     repair_document, rotate_pages, set_info, stamp_pages,
 };
 
@@ -289,15 +289,8 @@ fn write(op: &Edit<'_>, docs: &[CosDoc<'_>], out: &mut Vec<u8>) -> Result<()> {
         Edit::Rotate(range, rotation) => rotate_pages(doc, range, Turn::To(*rotation), out),
         Edit::Crop(range, rect) => crop_pages(doc, range, *rect, out),
         Edit::Info(key, text) => set_info(doc, &[(*key, Some(text))], out),
-        Edit::Extract(range) | Edit::Reorder(range) => {
-            if matches!(*op, Edit::Reorder(_)) {
-                let count = doc.pages().map_err(pdf)?.len();
-                if range.resolve(count).map_err(pdf)?.len() != count {
-                    return Err(Error::Option("List each page once for reorder.".into()));
-                }
-            }
-            extract_pages(doc, range, out)
-        }
+        Edit::Extract(range) => extract_pages(doc, range, out),
+        Edit::Reorder(range) => reorder_pages(doc, range, out),
         Edit::Merge => {
             merge_documents(&docs.iter().collect::<Vec<_>>(), &limits(false), out)
         }

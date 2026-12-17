@@ -84,7 +84,9 @@ mod xref;
 pub use {
     assemble::{extract_pages, merge_documents, repair_document},
     doc::CosDoc,
-    edit::{InfoKey, Rect, Rotation, Turn, crop_pages, rect_of, rotate_pages, set_info},
+    edit::{
+        InfoKey, Rect, Rotation, Turn, crop_pages, rect_of, reorder_pages, rotate_pages, set_info,
+    },
     error::CosError,
     font::StandardFont,
     forms::{
