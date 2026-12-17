@@ -245,7 +245,7 @@ use weavon_html_reader_cold::post::{canonicalize_compact, heading_owners, main_c
 /// resolved. Uses randomized `HashMap` because note IDs come from untrusted HTML.
 fn resolve_notes_fast(
     blocks: &mut [Block],
-    notes: Vec<(Text, Vec<Block>, std::ops::Range<usize>, bool)>,
+    notes: Vec<(Option<Text>, Vec<Block>, std::ops::Range<usize>, bool)>,
     ref_counts: &std::collections::HashMap<Text, u32>,
     note_ref_blocks: &[usize],
     total_refs: usize,
@@ -255,6 +255,9 @@ fn resolve_notes_fast(
     let mut table: std::collections::HashMap<Text, (Vec<Block>, bool)> =
         std::collections::HashMap::with_capacity(notes.len());
     for (id, mut content, _, has_refs) in notes {
+        let Some(id) = id else {
+            continue;
+        };
         if has_refs {
             // A note is not read a second time, so a reference inside a note is empty.
             weavon_ast::walk::walk_inlines_mut(&mut content, |inline| {
@@ -543,7 +546,7 @@ use weavon_html_reader_cold::post::OWNER_STEPS;
 )]
 fn identify_headings(
     blocks: &mut Vec<Block>,
-    notes: &mut [(Text, Vec<Block>, std::ops::Range<usize>, bool)],
+    notes: &mut [(Option<Text>, Vec<Block>, std::ops::Range<usize>, bool)],
     options: &ReaderOptions,
     ends: &[usize],
     has_nested_headings: bool,

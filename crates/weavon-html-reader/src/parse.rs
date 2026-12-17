@@ -398,8 +398,10 @@ pub(crate) struct Parser<'a> {
     pub(crate) logs: Vec<(usize, LogMessage)>,
     /// The notes of the document: the identifier, the content, the indexes in
     /// `heading_ends` of the headings that the content holds, and whether any
-    /// note reference was parsed inside the note.
-    pub(crate) notes: Vec<(Text, Vec<Block>, std::ops::Range<usize>, bool)>,
+    /// note reference was parsed inside the note. The blocks that a note list
+    /// drops have no identifier. Their headings take identifiers, and the
+    /// blocks are not in the output.
+    pub(crate) notes: Vec<(Option<Text>, Vec<Block>, std::ops::Range<usize>, bool)>,
     /// The note references that the parse made, with the ones of failed
     /// attempts. With none, no inline of the result is a note reference.
     pub(crate) note_refs: usize,
