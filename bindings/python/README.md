@@ -81,7 +81,9 @@ except WeavonTimeoutError:
 
 To cancel a conversion from another thread, pass a `weavon.CancelToken` as `cancel_token` and call its `cancel()` method. A cancelled conversion raises `WeavonCancelledError`. Both the PyO3 backend and the `ctypes` backend release the GIL during conversion and check the token mid-flight.
 
-The time limit and the cancellation are cooperative. Weavon checks them between the steps of a conversion and at checkpoints inside the readers and writers, so a conversion can run a short time after the limit before it stops.
+`chunk`, `diff`, `inspect`, `extract` and `check` also take `cancel_token`. `inspect`, `extract` and `check` also take `timeout_ms`.
+
+The time limit and the cancellation are cooperative. Weavon checks them between the steps of a conversion and at checkpoints inside the readers and writers, so a conversion can run a short time after the limit before it stops. `inspect`, `extract` and `check` see a cancel while they read the document. Their source span pass and the checks of `check` run to their end before the call stops.
 
 ## Compare
 
@@ -106,6 +108,20 @@ findings = weavon.lint(text, "markdown")                    # a list of findings
 sarif = weavon.lint(text, "markdown", format="sarif")       # a SARIF 2.1.0 log
 report = weavon.lint(text, "markdown", format="human")      # text
 ```
+
+## Block addresses
+
+`inspect`, `extract` and `check` give each top-level block an address, `SOURCE#bN`. `N` counts the blocks from 1. The Rust library, the C ABI, the Node.js package and the WebAssembly module give the same addresses. `source_name` sets SOURCE, and its default is `-`.
+
+```python
+outline = weavon.inspect(text, "markdown", source_name="notes.md")
+outline["parts"][1]       # {"kind": "Para", "address": "notes.md#b2"}
+block = weavon.extract(text, "markdown", address="b2", source_name="notes.md")
+block["text"]             # the source text of block 2
+findings = weavon.check(text, "markdown", source_name="notes.md")["findings"]
+```
+
+Each result has `revision`, with the source, the SHA-256 of the input and the analysis id. `extract` gives at most `tokens` tokens of text, 4000 by default. With `envelope=True`, the text is in an untrusted-content envelope. PDF, PPTX and XLSX documents have no addresses. The `block_start` of a chunk counts from 0, so the address of its first block is `b{block_start + 1}`.
 
 ## In-process filters
 
