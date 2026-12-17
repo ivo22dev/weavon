@@ -1,19 +1,30 @@
 //! Checks that the Texinfo writer stops nested tables at the output size
 //! limit. Each table level writes the text of the level in it twice.
 
+use weavon_ast::Block;
 use weavon_core::{Context, WriterOptions};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
+/// Nests `depth` tables of one cell each around a paragraph.
 fn nested_tables(depth: usize) -> TestResult<weavon_ast::Pandoc> {
-    let mut blocks = r#"{"t":"Para","c":[{"t":"Str","c":"x"}]}"#.to_owned();
-    for _ in 0..depth {
-        blocks = format!(
-            r#"{{"t":"Table","c":[["",[],[]],[null,[]],[[{{"t":"AlignDefault"}},{{"t":"ColWidthDefault"}}]],[["",[],[]],[]],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{{"t":"AlignDefault"}},1,1,[{blocks}]]]]]]],[["",[],[]],[]]]}}"#
-        );
+    let json = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Table","c":[["",[],[]],[null,[]],[[{"t":"AlignDefault"},{"t":"ColWidthDefault"}]],[["",[],[]],[]],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Para","c":[{"t":"Str","c":"x"}]}]]]]]]],[["",[],[]],[]]]}]}"#;
+    let mut doc = weavon_ast::json::from_json(json)?;
+    for _ in 1..depth {
+        let mut table = doc.blocks.clone();
+        let Some(Block::Table(outer)) = table.first_mut() else {
+            return Err("The table is missing.".into());
+        };
+        let cell = outer
+            .bodies
+            .first_mut()
+            .and_then(|body| body.body.first_mut())
+            .and_then(|row| row.cells.first_mut())
+            .ok_or("The cell is missing.")?;
+        cell.content = std::mem::take(&mut doc.blocks);
+        doc.blocks = table;
     }
-    let json = format!(r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{blocks}]}}"#);
-    Ok(weavon_ast::json::from_json(&json)?)
+    Ok(doc)
 }
 
 fn write(doc: &weavon_ast::Pandoc, max_output_size: u64) -> TestResult<String> {
@@ -26,7 +37,8 @@ fn write(doc: &weavon_ast::Pandoc, max_output_size: u64) -> TestResult<String> {
 
 #[test]
 fn nested_tables_stop_with_the_output_size_error() -> TestResult {
-    let depth = Context::pure().limits.max_nesting_depth - 8;
+    // The document and the paragraph use two levels of the nesting limit.
+    let depth = Context::pure().limits.max_nesting_depth - 2;
     for depth in [16, depth] {
         let doc = nested_tables(depth)?;
         let Err(error) = write(&doc, 64 << 10) else {

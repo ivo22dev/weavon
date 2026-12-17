@@ -19,6 +19,7 @@ pub(super) fn write(
         names: Vec::new(),
         strikeout: false,
         link_label: false,
+        output_left: Some(usize::try_from(context.limits.max_output_size).unwrap_or(usize::MAX)),
     };
 
     let mut nodes = Vec::new();
@@ -171,6 +172,7 @@ pub(super) fn write(
     if options.template.is_none() && final_line {
         body += cr();
     }
+    render.check_output()?;
     super::check_layout(&body, context.limits.max_input_size)?;
     let strikeout = render.strikeout;
     let render = RefCell::new(render);
@@ -181,11 +183,13 @@ pub(super) fn write(
         body,
         &mut |blocks| {
             let body = chomp(render.borrow_mut().blocks(blocks));
+            render.borrow().check_output()?;
             super::check_layout(&body, context.limits.max_input_size)?;
             Ok(body)
         },
         &mut |items| {
             let body = render.borrow_mut().inlines(items);
+            render.borrow().check_output()?;
             super::check_layout(&body, context.limits.max_input_size)?;
             Ok(body)
         },
@@ -343,9 +347,19 @@ struct Renderer<'a> {
     names: Vec<(String, String)>,
     strikeout: bool,
     link_label: bool,
+    /// The output bytes that the `@multitable` lines can still use, or
+    /// `None` when they used more than the output size limit.
+    output_left: Option<usize>,
 }
 
 impl Renderer<'_> {
+    fn check_output(&self) -> Result<()> {
+        match self.output_left {
+            Some(_) => Ok(()),
+            None => Err(super::output_limit_error().into()),
+        }
+    }
+
     fn document_blocks(&mut self, blocks: &[Block]) -> (Doc, bool) {
         let mut final_line = false;
         let body = hcat(
@@ -554,18 +568,6 @@ impl Renderer<'_> {
             }
             rows.push((head, cells));
         }
-        let mut prototypes = vec![""; table.col_specs.len()];
-        let rendered: Vec<Vec<_>> = rows
-            .iter()
-            .map(|(_, cells)| cells.iter().map(|cell| cell.render(None)).collect())
-            .collect();
-        for cells in &rendered {
-            for (cell, longest) in cells.iter().zip(&mut prototypes) {
-                if weavon_layout::real_length(cell) >= weavon_layout::real_length(longest) {
-                    *longest = cell;
-                }
-            }
-        }
         let caption = caption.unwrap_or_else(|| self.caption_blocks(&table.caption.long));
         let mut out = Vec::new();
         if !caption.is_empty() {
@@ -586,8 +588,11 @@ impl Renderer<'_> {
                 out.push(text(format!("{width:.2} ")));
             }
         } else {
+            let Some(prototypes) = self.prototypes(&rows, table.col_specs.len()) else {
+                return (Doc::default(), false);
+            };
             for prototype in prototypes {
-                out.push(text(weavon_data::concat3("{", prototype, "} ")));
+                out.push(text(weavon_data::concat3("{", &prototype, "} ")));
             }
         }
         out.push(cr());
@@ -609,6 +614,28 @@ impl Renderer<'_> {
             out.extend([command("caption", caption), cr(), text("@end float"), cr()]);
         }
         (hcat(out), final_line)
+    }
+
+    /// Returns the longest text of each column for the `@multitable` line.
+    /// The line holds the text of each nested table again, so the output
+    /// doubles with each level. The text counts against the output size
+    /// limit, and the result is `None` past the limit.
+    fn prototypes(&mut self, rows: &[(bool, Vec<Doc>)], columns: usize) -> Option<Vec<String>> {
+        let mut prototypes = vec![String::new(); columns];
+        for (_, cells) in rows {
+            for (cell, longest) in cells.iter().zip(&mut prototypes) {
+                let Some(cell) = self.output_left.and_then(|left| cell.render_limited(left)) else {
+                    self.output_left = None;
+                    return None;
+                };
+                if weavon_layout::real_length(&cell) >= weavon_layout::real_length(longest) {
+                    *longest = cell;
+                }
+            }
+        }
+        let used = prototypes.iter().map(String::len).sum();
+        self.output_left = self.output_left?.checked_sub(used);
+        self.output_left.map(|_| prototypes)
     }
 
     fn inlines(&mut self, items: &[Inline]) -> Doc {
