@@ -33,10 +33,11 @@ use weavon_core::{
 use crate::base64;
 
 mod document;
+mod document_tools;
 mod options;
 mod pipeline;
 
-pub use document::{chunk, diff, lint};
+pub use document::{check, chunk, diff, extract, inspect, lint};
 use options::{
     convert_metadata_map, convert_variables_map, parse_request_options, reader_options,
     writer_options,

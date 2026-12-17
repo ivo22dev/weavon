@@ -5,6 +5,10 @@
 //! An address is `SOURCE#bN`, where `N` counts the top-level blocks from 1
 //! (`docs/adr/0002-locators.md`). PDF, PPTX and XLSX documents have no block
 //! addresses.
+//!
+//! `crates/weavon-c/src/document_tools.rs` and
+//! `crates/weavon-wasm/src/api/document_tools.rs` are the same file. A test of
+//! `weavon-wasm` fails when they differ.
 
 #![forbid(unsafe_code)]
 
