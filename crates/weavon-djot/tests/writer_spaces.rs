@@ -1,8 +1,9 @@
 //! Checks how the Djot writer writes spaces, as Pandoc does. A space with no
 //! space right before it is a breakable space, and each further space of a
-//! run is a literal space.
+//! run is a literal space. This holds for space nodes and for the spaces in
+//! the text of a string.
 
-use weavon_ast::{Block, Inline, Meta, Pandoc};
+use weavon_ast::{Attr, Block, Inline, Meta, Pandoc, Target};
 use weavon_core::{Context, WrapOption, WriterOptions};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -57,5 +58,58 @@ fn each_space_after_a_space_is_a_literal_space_like_pandoc() -> TestResult {
     }
     let items = vec![s("aaaa"), space(), space(), s("bbbb")];
     assert_eq!(write(para(items), 6, WrapOption::WrapNone)?, "aaaa  bbbb\n");
+    Ok(())
+}
+
+#[test]
+fn a_line_breaks_at_a_space_in_a_string_like_pandoc() -> TestResult {
+    let link = Inline::Link(Box::new((
+        Attr::default(),
+        vec![s("aaaa bbbb")],
+        Target {
+            url: "u".into(),
+            title: Default::default(),
+        },
+    )));
+    let cases = [
+        (para(vec![s("aaa bbb ccc")]), "aaa\nbbb\nccc"),
+        (para(vec![s("aaaa  bbbb")]), "aaaa\n bbbb"),
+        (para(vec![s(" 1. a")]), "{} 1.\na"),
+        (para(vec![link]), "[aaaa\nbbbb](u)"),
+        (
+            vec![Block::OrderedList(Box::new((
+                Default::default(),
+                vec![
+                    vec![Block::Para(vec![s("x")])],
+                    vec![Block::Para(vec![s(" 1. a")])],
+                ],
+            )))],
+            "1. x\n\n2.  1.\n   a",
+        ),
+    ];
+    for (blocks, expected) in cases {
+        let output = write(blocks.clone(), 6, WrapOption::WrapAuto)?;
+        assert_eq!(output, format!("{expected}\n"), "{blocks:?}");
+    }
+    let wide = [
+        (vec![s("a  b")], "a  b"),
+        (vec![s("a "), Inline::Space, s("b")], "a  b"),
+        (vec![s("a  ")], "a  "),
+        (vec![s("a  "), Inline::SoftBreak, s("b")], "a   b"),
+        (vec![s("a\n b")], "a\n{} b"),
+    ];
+    for (items, expected) in wide {
+        let output = write(para(items.clone()), 72, WrapOption::WrapAuto)?;
+        assert_eq!(output, format!("{expected}\n"), "{items:?}");
+    }
+    let items = vec![s("aaaa bbbb cccc")];
+    assert_eq!(
+        write(para(items.clone()), 6, WrapOption::WrapNone)?,
+        "aaaa bbbb cccc\n"
+    );
+    assert_eq!(
+        write(para(items), 6, WrapOption::WrapPreserve)?,
+        "aaaa bbbb cccc\n"
+    );
     Ok(())
 }
