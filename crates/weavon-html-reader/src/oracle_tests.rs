@@ -346,3 +346,56 @@ fn a_cell_without_a_close_tag_skips_a_stray_close_tag() {
         ),
     ]);
 }
+
+// I-HTMLR-07: an inline `svg` with the class `fa-fw`, `fa-w-14` or `fa-w-16`
+// of Font Awesome has the width `1em`. A `span` that is the HTML copy of
+// KaTeX math (the only class `katex-html`) or a MathJax preview or HTML
+// output (`MathJax_Preview`, `MathJax_CHTML`, `mjx-chtml`) is dropped. A
+// `span` with the class `MJX_Assistive_MathML` gives only its content.
+#[test]
+fn a_math_or_icon_helper_of_katex_mathjax_or_font_awesome_is_read_as_pandoc_reads_it() {
+    assert_cases(&[
+        (
+            r#"html"#,
+            r#"<p><svg class="fa-fw" id="i"><path d="M0"/></svg> <svg class="svg-inline--fa fa-w-16"></svg> <svg class="fa-w-14" width="2"></svg> <svg class="fa-w-15"></svg></p>"#,
+            r#"[{"t":"Para","c":[{"t":"Image","c":[["i",["fa-fw"],[["width","1em"]]],[],["data:image/svg+xml;base64,PHN2ZyBjbGFzcz0iZmEtZnciIGlkPSJpIj48cGF0aCBkPSJNMCIgLz48L3N2Zz4=",""]]},{"t":"Space"},{"t":"Image","c":[["",["svg-inline--fa","fa-w-16"],[["width","1em"]]],[],["data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ic3ZnLWlubGluZS0tZmEgZmEtdy0xNiI+PC9zdmc+",""]]},{"t":"Space"},{"t":"Image","c":[["",["fa-w-14"],[["width","1em"]]],[],["data:image/svg+xml;base64,PHN2ZyBjbGFzcz0iZmEtdy0xNCIgd2lkdGg9IjIiPjwvc3ZnPg==",""]]},{"t":"Space"},{"t":"Image","c":[["",["fa-w-15"],[]],[],["data:image/svg+xml;base64,PHN2ZyBjbGFzcz0iZmEtdy0xNSI+PC9zdmc+",""]]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<span class=" katex-html">x<b>y</b></span>b<span class="c katex-html">z</span></p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"ab"},{"t":"Span","c":[["",["c","katex-html"],[]],[{"t":"Str","c":"z"}]]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<span class="katex"><span class="katex-mathml"><math><mi>x</mi></math></span><span class="katex-html">x</span></span>b</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Span","c":[["",["katex"],[]],[{"t":"Span","c":[["",["katex-mathml"],[]],[{"t":"Math","c":[{"t":"InlineMath"},"x"]}]]}]]},{"t":"Str","c":"b"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<span class="c MathJax_Preview">p</span><span class="mjx-chtml">q</span><span class="MathJax_CHTML">r</span><span class="MathJax_SVG">s</span>b</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Span","c":[["",["MathJax_SVG"],[]],[{"t":"Str","c":"s"}]]},{"t":"Str","c":"b"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p>a<span class="MJX_Assistive_MathML" id="i">x<b>y</b></span>b</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"ax"},{"t":"Strong","c":[{"t":"Str","c":"y"}]},{"t":"Str","c":"b"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html-native_spans"#,
+            r#"<p>a<span class="mjx-chtml">x</span><span class="MJX_Assistive_MathML">y</span>b</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"ayb"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html-native_spans+raw_html"#,
+            r#"<p>a<span class="mjx-chtml">x</span><span class="MJX_Assistive_MathML">y</span><span class="c">z</span>b</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"ay"},{"t":"RawInline","c":["html","<span class=\"c\">"]},{"t":"Str","c":"z"},{"t":"RawInline","c":["html","</span>"]},{"t":"Str","c":"b"}]}]"#,
+            &[],
+        ),
+    ]);
+}
