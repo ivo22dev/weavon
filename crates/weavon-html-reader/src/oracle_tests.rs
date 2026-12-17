@@ -150,3 +150,30 @@ fn a_reference_takes_a_star_after_spaces() {
         ),
     ]);
 }
+
+// I-HTMLR-04 and I-HTMLR-29: a quotation mark opens after `$` and after
+// `\`, as after the other punctuation that `smart` reads, also without the
+// math and TeX extensions.
+#[test]
+fn a_quotation_mark_opens_after_a_dollar_or_a_backslash() {
+    assert_cases(&[
+        (
+            r#"html+smart"#,
+            r#"<p>$"x" \'x' $"y</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"$"},{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"x"}]]},{"t":"Space"},{"t":"Str","c":"\\"},{"t":"Quoted","c":[{"t":"SingleQuote"},[{"t":"Str","c":"x"}]]},{"t":"Space"},{"t":"Str","c":"$“y"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+smart"#,
+            r#"<p>'"x"$"'</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Quoted","c":[{"t":"SingleQuote"},[{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"x"}]]},{"t":"Str","c":"$“"}]]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+smart"#,
+            r#"<p>'"'&quot;“ $'a"b'</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Quoted","c":[{"t":"SingleQuote"},[{"t":"Str","c":"“"}]]},{"t":"Str","c":"““"},{"t":"Space"},{"t":"Str","c":"$"},{"t":"Quoted","c":[{"t":"SingleQuote"},[{"t":"Str","c":"a”b"}]]}]}]"#,
+            &[],
+        ),
+    ]);
+}
