@@ -1,5 +1,6 @@
 mod date;
 mod emphasis;
+mod roles;
 mod separators;
 mod tables;
 
