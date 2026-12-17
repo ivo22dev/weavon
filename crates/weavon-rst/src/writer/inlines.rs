@@ -253,14 +253,10 @@ impl Writer<'_> {
                     .get("role")
                     .filter(|_| attr.has_class("interpreted-text"))
                 {
-                    literal(crate::concat_slices(&[
-                        ":",
-                        role,
-                        ":`",
-                        &(text.replace('`', "\\`")),
-                        "`",
-                    ]))
-                } else if text.contains('`') {
+                    return Ok(literal(crate::concat_slices(&[":", role, ":`", text, "`"])));
+                }
+                let text = text.trim_matches([' ', '\t', '\n', '\r']);
+                if text.contains('`') {
                     literal(crate::concat_slices(&[":literal:`", &escape(text), "`"]))
                 } else {
                     literal(crate::concat_slices(&["``", text, "``"]))
