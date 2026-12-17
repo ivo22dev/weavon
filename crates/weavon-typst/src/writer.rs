@@ -378,20 +378,11 @@ impl Renderer<'_> {
                 }
             }
             Block::DefinitionList(items) => {
+                let loose = !tight(items.iter().flat_map(|(_, d)| d));
                 let mut docs = Vec::new();
                 for (term, definitions) in items {
                     if !docs.is_empty() {
-                        docs.push(
-                            if definitions
-                                .iter()
-                                .flatten()
-                                .any(|b| matches!(b, Block::Para(_)))
-                            {
-                                blankline()
-                            } else {
-                                cr()
-                            },
-                        );
+                        docs.push(if loose { blankline() } else { cr() });
                     }
                     let term = self.inlines(term, depth)?;
                     let mut bodies = Vec::with_capacity(definitions.len());
@@ -452,9 +443,7 @@ impl Renderer<'_> {
     }
 
     fn list(&mut self, marker: &str, items: &[Vec<Block>], depth: usize) -> Result<Doc> {
-        let loose = items
-            .iter()
-            .any(|item| matches!(item.first(), Some(Block::Para(_))));
+        let loose = !tight(items);
         let mut docs = Vec::new();
         for item in items {
             if !docs.is_empty() {
@@ -738,6 +727,21 @@ fn fragment_has_line(block: &Block) -> bool {
         Block::Table(table) => table.attr.id.is_empty(),
         _ => true,
     }
+}
+
+/// Pandoc writes a list without blank lines when each item is empty or
+/// starts with text or with such a list.
+fn tight<'a>(items: impl IntoIterator<Item = &'a Vec<Block>>) -> bool {
+    let mut pending: Vec<&Vec<Block>> = items.into_iter().collect();
+    while let Some(item) = pending.pop() {
+        match item.first() {
+            None | Some(Block::Plain(_)) => {}
+            Some(Block::BulletList(items)) => pending.extend(items),
+            Some(Block::OrderedList(b)) => pending.extend(&b.1),
+            Some(_) => return false,
+        }
+    }
+    true
 }
 
 fn check_depth(depth: usize) -> Result<()> {
