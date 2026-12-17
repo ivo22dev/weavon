@@ -338,30 +338,27 @@ fn text_holds(text: &str, phrase: &str) -> bool {
 }
 
 fn ascii_holds(text: &[u8], phrase: &[u8]) -> bool {
-    let word = |b: u8| b.is_ascii_alphanumeric();
-    let matches_at = |start: usize| {
-        let mut at = start;
-        for &expected in phrase {
-            if expected == b' ' {
-                let gap = text[at..].iter().take_while(|&&b| !word(b)).count();
-                if gap == 0 {
-                    return false;
-                }
-                at += gap;
-            } else if text
-                .get(at)
-                .is_some_and(|b| b.to_ascii_lowercase() == expected)
-            {
-                at += 1;
-            } else {
-                return false;
-            }
-        }
-        text.get(at).is_none_or(|&b| !word(b))
+    let words = |bytes| {
+        <[u8]>::split(bytes, |b: &u8| !b.is_ascii_alphanumeric()).filter(|word| !word.is_empty())
     };
-    (0..text.len())
-        .filter(|&at| word(text[at]) && (at == 0 || !word(text[at - 1])))
-        .any(matches_at)
+    let wanted: Vec<&[u8]> = words(phrase).collect();
+    let Some((first, rest)) = wanted.split_first() else {
+        return false;
+    };
+    let mut text = words(text);
+    while let Some(word) = text.next() {
+        let mut after = text.clone();
+        if word.eq_ignore_ascii_case(first)
+            && rest.iter().all(|want| {
+                after
+                    .next()
+                    .is_some_and(|word| word.eq_ignore_ascii_case(want))
+            })
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn canonical(folded: &str) -> String {
