@@ -13,7 +13,7 @@ thread_local! {
 const DELIMITERS: [&str; 7] = ["**", "*", "``", "`", "|", "'", "\""];
 
 fn before(c: Option<char>) -> bool {
-    c.is_none_or(|c| c.is_whitespace() || "-:/'\"<([{\u{2018}\u{201c}\u{2014}".contains(c))
+    c.is_none_or(|c| c.is_whitespace() || "-:/'\"<([{\u{2018}\u{201c}\u{2019}\u{201d}".contains(c))
 }
 
 fn after(c: Option<char>) -> bool {
@@ -37,9 +37,9 @@ fn first(text: &str) -> Option<char> {
 }
 
 fn opening(text: &str, marker: &str) -> bool {
-    text.strip_prefix(marker)
-        .and_then(first)
-        .is_some_and(|c| !c.is_whitespace() && (marker == "``" || Some(c) != first(marker)))
+    text.strip_prefix(marker).and_then(first).is_some_and(|c| {
+        !c.is_whitespace() && (matches!(marker, "``" | "**") || Some(c) != first(marker))
+    })
 }
 
 fn flush(word: &mut String, out: &mut Vec<Inline>) {
@@ -83,19 +83,16 @@ fn closing(text: &str, start: usize, marker: &str) -> Option<usize> {
         #[cfg(test)]
         CLOSER_STEPS.with(|steps| steps.set(steps.get() + 1));
         let i = start + offset;
+        let after_text = prev.is_some_and(|c| !c.is_whitespace());
+        let tail = weavon_core::shared::str_from(text, i).strip_prefix(marker);
+        // Pandoc ends emphasis at the first marker, also after white space.
         if !escaped
-            && (marker == "`" || prev.is_some_and(|c| !c.is_whitespace()))
-            && weavon_core::shared::str_from(text, i)
-                .strip_prefix(marker)
-                .is_some_and(|tail| {
-                    if marker == "|" {
-                        true
-                    } else if marker == "`" {
-                        first(tail).is_none_or(|c| !c.is_alphanumeric())
-                    } else {
-                        after(first(tail))
-                    }
-                })
+            && tail.is_some_and(|tail| match marker {
+                "*" | "**" => true,
+                "`" => first(tail).is_none_or(|c| !c.is_alphanumeric()),
+                "|" => after_text,
+                _ => after_text && after(first(tail)),
+            })
         {
             return Some(i);
         }
@@ -138,6 +135,30 @@ pub(super) fn words(text: &str, east_asian: bool) -> Vec<Inline> {
     }
     flush(&mut word, &mut out);
     out
+}
+
+/// Returns the words of emphasis with no white space at the end.
+fn emphasis_words(text: &str, east_asian: bool) -> Vec<Inline> {
+    let mut out = words(text, east_asian);
+    while matches!(out.last(), Some(Inline::Space | Inline::SoftBreak)) {
+        out.pop();
+    }
+    out
+}
+
+/// Adds `inline` to `out`. As in the inline builder of Pandoc, an inline joins
+/// its content to an inline of the same kind just before it.
+fn push_joined(out: &mut Vec<Inline>, inline: Inline) {
+    let inline = match (out.last_mut(), inline) {
+        (Some(Inline::Emph(last)), Inline::Emph(more))
+        | (Some(Inline::Strong(last)), Inline::Strong(more))
+        | (Some(Inline::Subscript(last)), Inline::Subscript(more))
+        | (Some(Inline::Superscript(last)), Inline::Superscript(more)) => {
+            return last.extend(more);
+        }
+        (_, inline) => inline,
+    };
+    out.push(inline);
 }
 
 fn wide(c: char) -> bool {
@@ -314,8 +335,11 @@ impl ScanState<'_> {
     fn push_parsed(&mut self, parsed: Option<(usize, Inline)>, c: char, rest: &str, next: usize) {
         if let Some((len, inline)) = parsed {
             flush(&mut self.word, &mut self.out);
-            self.out.push(inline);
+            push_joined(&mut self.out, inline);
             self.cursor += len;
+            // Markup can start right after other markup.
+            self.boundary = true;
+            return;
         } else if self.smart && rest.starts_with("...") {
             self.word.push('\u{2026}');
             self.cursor += 3;
@@ -577,8 +601,8 @@ impl Parser<'_> {
                     continue;
                 }
                 let inline = match kind {
-                    0 => Inline::Strong(words(value, s.ealb)),
-                    1 => Inline::Emph(words(value, s.ealb)),
+                    0 => Inline::Strong(emphasis_words(value, s.ealb)),
+                    1 => Inline::Emph(emphasis_words(value, s.ealb)),
                     2 => Inline::code(
                         Attr::default(),
                         weavon_core::shared::text_owned(value.trim().replace('\n', " ")),
