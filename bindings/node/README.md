@@ -73,6 +73,31 @@ const { findings } = check(text, { from: "markdown", source: "notes.md" });
 
 Each result has `revision`, with the source, the SHA-256 of the input and the analysis id. `extract` gives at most `tokens` tokens of text, 4000 by default. With `envelope: true`, the text is in an untrusted-content envelope. A PDF document has no addresses. The `block_start` of a chunk counts from 0, so the address of its first block is `b${block_start + 1}`. A `WeavonClient` has the same three methods.
 
+## AI framework adapters
+
+The adapters give Weavon documents to LangChain, LlamaIndex and the Vercel AI SDK. They import no framework package.
+
+```js
+import { WeavonLoader } from "weavon/langchain";
+import { WeavonReader } from "weavon/llamaindex";
+import { weavonDocument, weavonTool } from "weavon/vercel";
+
+const docs = await new WeavonLoader("notes.md").load();          // [{ pageContent, metadata }]
+const documents = await new WeavonReader().loadData("notes.md"); // [{ text, metadata, id_ }]
+const { text, chunks, metadata, addresses, untrustedEnvelope } = await weavonDocument(markdown, { source: "notes.md" });
+```
+
+The loader and the reader read a path, a `file` URL, a Blob or bytes. They give one document for each chunk. With `mode: "document"`, they give one document for the whole file. `maxTokens` and `overlapTokens` set the chunks, 512 and 64 by default. `cancelToken` or `signal` stops them. The metadata has the same members as in the Python package: `source`, `address`, `addresses`, `revision`, `heading_path`, `chunk_index`, `block_start`, `block_end`, `token_estimate`, `document_metadata` and `untrusted_envelope`, the `open` and `close` lines of the untrusted-content envelope. Weavon keeps no page numbers, so the metadata has none.
+
+`weavonDocument` reads text or bytes. `untrustedEnvelope` is the whole document in the envelope. `weavonTool` gives a tool that reads a document, or one block of it, in the envelope. Its description lists the addresses of the headings.
+
+```js
+import { generateText, jsonSchema, tool } from "ai";
+
+const read = tool(weavonTool({ documents: { "notes.md": markdown }, schema: jsonSchema }));
+await generateText({ model, tools: { read }, prompt: "Summarize the Method section of notes.md." });
+```
+
 ## In-process filters
 
 `parse` reads a document into the Pandoc JSON AST. `walk` applies your visitors to the nodes. `render` writes the result. All three steps run in process.
