@@ -72,15 +72,7 @@ impl Parser<'_> {
             active: Active::default(),
             in_block_substitution: false,
             citation_names,
-            remaining: usize::try_from(self.bytes)
-                .unwrap_or(usize::MAX)
-                .saturating_mul(32)
-                .max(1024)
-                .min(
-                    usize::try_from(self.context.limits.max_input_size)
-                        .unwrap_or(usize::MAX)
-                        .saturating_mul(32),
-                ),
+            remaining: self.substitution_budget(),
             parser: self,
         };
         resolver.blocks(&mut blocks, 0)?;
@@ -98,6 +90,17 @@ impl Parser<'_> {
             }
         });
         Ok(Pandoc { meta, blocks })
+    }
+
+    /// Returns the bytes that substitutions can add to the document. That is
+    /// 32 times the bytes of the input, and at least 1 KiB.
+    pub(super) fn substitution_budget(&self) -> usize {
+        let input = usize::try_from(self.bytes).unwrap_or(usize::MAX);
+        let limit = usize::try_from(self.context.limits.max_input_size).unwrap_or(usize::MAX);
+        input
+            .saturating_mul(32)
+            .max(1024)
+            .min(limit.saturating_mul(32))
     }
 }
 

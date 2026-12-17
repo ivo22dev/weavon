@@ -369,7 +369,11 @@ impl ScanState<'_> {
 
 impl Parser<'_> {
     pub(super) fn inlines(&mut self, text: &str, pos: &SourcePos) -> Vec<Inline> {
-        let text = text.trim_matches(inline_whitespace);
+        self.untrimmed_inlines(text.trim_matches(inline_whitespace), pos)
+    }
+
+    /// Reads the inlines of all of `text`, with the white space at its ends.
+    pub(super) fn untrimmed_inlines(&mut self, text: &str, pos: &SourcePos) -> Vec<Inline> {
         self.scan(text, pos, 0, text.len(), &mut |_| text.len())
     }
 
