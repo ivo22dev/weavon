@@ -97,6 +97,27 @@ fn a_tag_and_a_reference_name_use_the_letters_of_haskell() {
     ]);
 }
 
+// I-HTMLR-03 in the TeX and quotation rules: a TeX command name has the
+// letters of GHC `isAlpha`; a number argument and a single close mark end
+// before a character that is not GHC `isAlphaNum`.
+#[test]
+fn a_tex_name_and_a_quotation_mark_use_the_letters_of_haskell() {
+    assert_cases(&[
+        (
+            r#"html+raw_tex"#,
+            r#"<p>\refⅠ{x} \eqrefͅa{y} \ref1Ⓐ x</p>"#,
+            r#"[{"t":"Para","c":[{"t":"RawInline","c":["tex","\\ref"]},{"t":"Str","c":"Ⅰ{x}"},{"t":"Space"},{"t":"RawInline","c":["tex","\\eqref"]},{"t":"Str","c":"ͅa{y}"},{"t":"Space"},{"t":"RawInline","c":["tex","\\ref1"]},{"t":"Str","c":"Ⓐ"},{"t":"Space"},{"t":"Str","c":"x"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+smart"#,
+            r#"<p>'a'ͅ 'b' "c"Ⓐd</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Quoted","c":[{"t":"SingleQuote"},[{"t":"Str","c":"a"}]]},{"t":"Str","c":"ͅ"},{"t":"Space"},{"t":"Quoted","c":[{"t":"SingleQuote"},[{"t":"Str","c":"b"}]]},{"t":"Space"},{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"c"}]]},{"t":"Str","c":"Ⓐd"}]}]"#,
+            &[],
+        ),
+    ]);
+}
+
 // I-HTMLR-28: a `\ref`, `\eqref` or `\refname` command takes spaces, an
 // optional `*` and spaces before its arguments. The warnings of
 // `pandoc lua` for `\refname` are not in the output of the program.
