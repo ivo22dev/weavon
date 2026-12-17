@@ -1,6 +1,3 @@
-//! `weavon build DIR --to vault`, `weavon inspect DIR --citations` and
-//! `weavon extract INPUT --schema SCHEMA`.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -10,10 +7,8 @@ use weavon_index::{CitationGraph, IndexConfig, Interrupt, Schema, Vault, VaultFi
 use super::super::args::{Arg, Args};
 use super::super::document::{native_context, note, read_bytes, write_output};
 use super::corpus::{current_index, document_text, index_error};
-use super::find::{folder, in_folder, note_failed};
+use super::find::{existing_folder, in_folder, note_failed};
 
-/// The folders of a vault with one file for each document or shard. A new
-/// vault removes the files of an old vault in them.
 const OWNED_FOLDERS: [&str; 2] = ["docs", "data/s"];
 
 pub(super) fn vault(arguments: &[String]) -> Result<i32> {
@@ -38,7 +33,7 @@ pub(super) fn vault(arguments: &[String]) -> Result<i32> {
             },
         }
     }
-    let dir = folder("build", dir)?;
+    let dir = existing_folder("build", dir)?;
     let output = output.unwrap_or_else(|| "vault".to_owned());
     let target = Path::new(&output);
     if holds_other_files(target) {
@@ -61,14 +56,15 @@ pub(super) fn vault(arguments: &[String]) -> Result<i32> {
     Ok(0)
 }
 
-/// Tells if `folder` holds a file and is not a vault. A vault has the
-/// files `vault.js` and `data/meta.js`.
 fn holds_other_files(folder: &Path) -> bool {
     let empty = std::fs::read_dir(folder).map_or(true, |mut entries| entries.next().is_none());
-    !empty && !(folder.join("vault.js").is_file() && folder.join("data/meta.js").is_file())
+    !empty && !is_vault(folder)
 }
 
-/// Removes each file of an old vault that the new vault does not have.
+fn is_vault(folder: &Path) -> bool {
+    folder.join("vault.js").is_file() && folder.join("data/meta.js").is_file()
+}
+
 fn remove_old_files(folder: &Path, files: &[VaultFile]) -> Result<()> {
     let kept: BTreeSet<&str> = files.iter().map(|file| file.path.as_str()).collect();
     for owned in OWNED_FOLDERS {
@@ -118,7 +114,7 @@ pub(super) fn citations(arguments: &[String]) -> Result<i32> {
             },
         }
     }
-    let dir = folder("inspect", dir)?;
+    let dir = existing_folder("inspect", dir)?;
     let (index, failed) = current_index(Path::new(&dir), &IndexConfig::default())?;
     note_failed("inspect", &dir, &failed.failed);
     let graph = CitationGraph::build(&index, &Interrupt::none()).map_err(index_error)?;

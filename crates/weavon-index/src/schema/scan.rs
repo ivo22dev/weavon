@@ -228,7 +228,7 @@ impl Reader<'_, '_> {
             let filled: Vec<Range<usize>> = cells
                 .iter()
                 .filter(|cell| !cell.is_empty())
-                .flat_map(|cell| self.pairs(&scopes, text, cell.clone()))
+                .flat_map(|cell| self.split_at_field_labels(&scopes, text, cell.clone()))
                 .collect();
             if cells.len() >= 2 {
                 table.push(cells);
@@ -294,13 +294,12 @@ impl Reader<'_, '_> {
         self.table(index, text, &table);
     }
 
-    /// Splits a cell such as `Date: 2024-03-01 Total: $5.00` before each
-    /// label of a field that follows the value of a label, so that each
-    /// part holds one label and its value. The PDF reader gives a line of
-    /// such pairs when the lines of a paragraph join. A label starts with a
-    /// letter and names a field exactly, so that a colon in a sentence does
-    /// not split it.
-    fn pairs(&self, scopes: &[usize], text: &str, cell: Range<usize>) -> Vec<Range<usize>> {
+    fn split_at_field_labels(
+        &self,
+        scopes: &[usize],
+        text: &str,
+        cell: Range<usize>,
+    ) -> Vec<Range<usize>> {
         let body = &text[cell.clone()];
         let words = words(body);
         let mut starts = vec![0];
@@ -718,9 +717,6 @@ fn label_value(cell: &str) -> Option<(Range<usize>, Range<usize>)> {
     ))
 }
 
-/// Splits a line into sentences after `.`, `;`, `!` or `?` and a space
-/// before a capital letter. A sentence does not end in parentheses, as in
-/// `(incl. VAT)`.
 fn sentences(line: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;

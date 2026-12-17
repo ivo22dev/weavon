@@ -483,9 +483,9 @@ impl TokenCounter {
 }
 
 /// Returns the largest of three token counts of a text: [`estimate_tokens`],
-/// a quarter of its UTF-8 bytes, and its ASCII words and ASCII punctuation
-/// marks plus each byte of a character after the first byte. `weavon mcp`
-/// and `weavon read` keep a text in a token limit with this count.
+/// a quarter of its UTF-8 bytes, and a count of 1 for each ASCII word and
+/// each other ASCII character that is not whitespace, plus the bytes after
+/// the first byte of each non-ASCII character that is not whitespace.
 pub fn upper_token_estimate(text: &str) -> usize {
     let mut words_and_marks = 0;
     let mut in_word = false;

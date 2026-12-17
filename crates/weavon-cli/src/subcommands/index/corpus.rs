@@ -1,8 +1,4 @@
-//! A folder as the corpus of an index, and the text blocks of a document.
-//!
-//! The block of a flow format is `bM`, the top-level block `M` of the tree,
-//! as in `weavon mcp`. The block of a PDF file is `pN/bM`, block `M` of
-//! page `N` read alone (ADR 0002 rules 9 and 10).
+//! Block locators follow ADR 0002 rules 9 and 10.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -18,30 +14,20 @@ use weavon_index::{
 
 use super::super::document::{LoadOptions, load_bytes, native_context};
 
-/// The folder of the index, in the corpus folder.
 const STORE: &str = ".weavon/index";
-/// The time limit of the read of one document.
 const DOCUMENT_TIME: Duration = Duration::from_secs(30);
-/// The longest first line that can be the title of a document with no
-/// title in its metadata.
 const TITLE_CHARS: usize = 160;
 
-/// Returns the index store of the corpus folder `root`.
 pub(super) fn store(root: &Path) -> IndexStore {
     IndexStore::new(root.join(STORE))
 }
 
-/// Returns the error of the program for an error of the index.
 pub(super) fn index_error(error: IndexError) -> weavon::Error {
     crate::app_err_fmt(format_args!("{error}"))
 }
 
-/// The indexed files of a folder. Each file whose name does not start with
-/// `.`, in a folder whose name does not start with `.`, with a format that
-/// native mode reads, or a `.txt` file. Symbolic links are not followed.
 pub(super) struct Folder {
     root: PathBuf,
-    /// Each file that gave no text, with the cause, in the order of the run.
     pub(super) failed: Vec<(String, String)>,
 }
 
@@ -152,10 +138,6 @@ fn stamp(meta: &std::fs::Metadata) -> FileStamp {
     }
 }
 
-/// Returns the index of the folder `root` as its files are now, and the
-/// folder with the files that gave no text. The stored index, when it is
-/// there and valid, gives each file that did not change. Nothing is
-/// written.
 pub(super) fn current_index(root: &Path, config: &IndexConfig) -> Result<(CorpusIndex, Folder)> {
     let none = Interrupt::none();
     let mut folder = Folder::new(root);
@@ -171,8 +153,6 @@ pub(super) fn current_index(root: &Path, config: &IndexConfig) -> Result<(Corpus
     Ok((index, folder))
 }
 
-/// Reads a document and returns its text blocks. `name` gives the format
-/// by its extension, else the content does.
 pub(super) fn document_text(name: &str, bytes: &[u8]) -> Result<DocumentText> {
     let mut context = native_context();
     context.set_deadline(Instant::now().checked_add(DOCUMENT_TIME));
@@ -181,7 +161,7 @@ pub(super) fn document_text(name: &str, bytes: &[u8]) -> Result<DocumentText> {
         return pdf_text(name, bytes);
     }
     let loaded = load_bytes(bytes, name, &LoadOptions::default(), &mut context)?;
-    Ok(titled(DocumentText {
+    Ok(with_fallback_title(DocumentText {
         format: loaded.format,
         title: title(&loaded.doc),
         blocks: located(&loaded.doc.blocks, |block| Part::DocBlock { block }),
@@ -215,7 +195,7 @@ fn pdf_text(name: &str, bytes: &[u8]) -> Result<DocumentText> {
                 block,
             }));
     }
-    Ok(titled(text))
+    Ok(with_fallback_title(text))
 }
 
 fn title(doc: &Pandoc) -> String {
@@ -225,10 +205,7 @@ fn title(doc: &Pandoc) -> String {
         .unwrap_or_default()
 }
 
-/// Gives a document with no title in its metadata the text of its first
-/// block as the title, when that block is one short line that is a heading
-/// or that does not end as a sentence or a list item does.
-fn titled(mut text: DocumentText) -> DocumentText {
+fn with_fallback_title(mut text: DocumentText) -> DocumentText {
     if let Some(first) = text.blocks.first().filter(|_| text.title.is_empty()) {
         let line = !first.text.contains('\n') && first.text.chars().count() <= TITLE_CHARS;
         let sentence = first.text.ends_with(['.', '!', '?', ':', ';', ',']);
@@ -239,8 +216,6 @@ fn titled(mut text: DocumentText) -> DocumentText {
     text
 }
 
-/// Returns a text block for each block of `blocks` that has text, with the
-/// locator that `part` gives for its number.
 fn located(blocks: &[Block], part: impl Fn(BlockNo) -> Part) -> Vec<TextBlock> {
     blocks
         .iter()
@@ -266,12 +241,9 @@ fn located(blocks: &[Block], part: impl Fn(BlockNo) -> Part) -> Vec<TextBlock> {
         .collect()
 }
 
-/// Appends the text of a block with a line break after each line. A table
-/// gives one line for each row, with a tab between two cells, so that a
-/// read in a token limit keeps its header and its first and last rows.
 fn push_block(block: &Block, out: &mut String) {
     match block {
-        Block::Plain(inlines) | Block::Para(inlines) => push_lines(out, inlines),
+        Block::Plain(inlines) | Block::Para(inlines) => push_lines_at_breaks(out, inlines),
         Block::Header(header) => push_line(out, &stringify(&header.2)),
         Block::LineBlock(lines) => lines
             .iter()
@@ -302,9 +274,7 @@ fn push_blocks(blocks: &[Block], out: &mut String) {
     blocks.iter().for_each(|block| push_block(block, out));
 }
 
-/// Appends each line of a paragraph, so that each entry of a reference
-/// list stays on its own line.
-fn push_lines(out: &mut String, inlines: &[Inline]) {
+fn push_lines_at_breaks(out: &mut String, inlines: &[Inline]) {
     inlines
         .split(|inline| matches!(inline, Inline::SoftBreak | Inline::LineBreak))
         .for_each(|line| push_line(out, &stringify(line)));

@@ -166,6 +166,14 @@ mod with_index {
         );
         work.put("docs/.private/secret.md", "The invoice secret.\n");
         work.put("docs/image.png", [0x89, b'P', b'N', b'G']);
+        #[cfg(unix)]
+        {
+            let link = |to: &str, from: &str| {
+                std::os::unix::fs::symlink(work.0.join(to), work.0.join(from)).unwrap();
+            };
+            link("docs/terms.md", "docs/link.md");
+            link("docs/sub", "docs/linked");
+        }
     }
 
     fn counts(summary: &Value) -> [u64; 5] {
@@ -345,6 +353,22 @@ mod with_index {
     }
 
     #[test]
+    fn a_read_in_a_token_limit_keeps_the_first_and_last_rows_of_a_table() {
+        let work = Work::new();
+        let rows: String = (1..=40)
+            .map(|row| format!("| Item {row} | {row}.00 |\n"))
+            .collect();
+        work.put(
+            "prices.md",
+            format!("# Prices\n\n| Item | Price |\n|---|---|\n{rows}"),
+        );
+        assert_eq!(
+            work.ok(&["read", "prices.md", "--max-tokens", "40"]),
+            "## Prices\n\nItem\tPrice\nItem 1\t1.00\n[38 rows omitted -> read prices.md#b2]\nItem 40\t40.00\n"
+        );
+    }
+
+    #[test]
     fn a_read_of_a_part_gives_that_block_only() {
         let work = Work::new();
         work.put("report.md", report());
@@ -370,8 +394,6 @@ mod with_index {
         serde_json::from_str(&text[start..=end]).unwrap()
     }
 
-    /// Returns each link of a vault that does not name a file or an anchor
-    /// of the vault.
     fn broken_links(vault: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
         let ids = |page: &str| -> BTreeSet<String> {
             let text = String::from_utf8_lossy(&vault[page]);

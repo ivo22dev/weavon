@@ -528,9 +528,6 @@ fn unique(keys: impl Iterator<Item = Option<String>>) -> HashMap<String, usize> 
         .collect()
 }
 
-/// Finds the DOI and the arXiv identifier of a document in its first
-/// blocks after its title. A first block that repeats the title does not
-/// count.
 fn own_ids(text: &DocumentText) -> (Option<String>, Option<String>) {
     let mut doi = None;
     let mut arxiv = None;

@@ -205,9 +205,9 @@ impl Subcommand {
             Subcommand::Check => ct::local(ct::LOCAL_USAGE_CHECK),
             Subcommand::Trust => ct::local(ct::LOCAL_USAGE_TRUST),
             Subcommand::Pdf => pdf::USAGE,
-            Subcommand::Index => index::usage(index::Mode::Index),
-            Subcommand::Grep => index::usage(index::Mode::Grep),
-            Subcommand::Read => index::usage(index::Mode::Read),
+            Subcommand::Index => index::usage(index::Job::Index),
+            Subcommand::Grep => index::usage(index::Job::Grep),
+            Subcommand::Read => index::usage(index::Job::Read),
         }
     }
 }
@@ -220,7 +220,7 @@ impl Subcommand {
 /// A bad option gives [`weavon::Error::Option`]. A read, conversion or
 /// write error stops the subcommand.
 pub fn run(command: Subcommand, arguments: &[String]) -> Result<i32> {
-    let job = index::option_mode(command, arguments);
+    let job = index::option_job(command, arguments);
     let help = arguments
         .iter()
         .take_while(|arg| *arg != "--")
@@ -256,8 +256,8 @@ pub fn run(command: Subcommand, arguments: &[String]) -> Result<i32> {
         Subcommand::Check => check::run(arguments),
         Subcommand::Trust => trust::run(arguments),
         Subcommand::Pdf => pdf::run(arguments),
-        Subcommand::Index => index::run(index::Mode::Index, arguments),
-        Subcommand::Grep => index::run(index::Mode::Grep, arguments),
-        Subcommand::Read => index::run(index::Mode::Read, arguments),
+        Subcommand::Index => index::run(index::Job::Index, arguments),
+        Subcommand::Grep => index::run(index::Job::Grep, arguments),
+        Subcommand::Read => index::run(index::Job::Read, arguments),
     }
 }

@@ -227,15 +227,12 @@ fn parse_string(scalar: &Scalar, text: &str, span: Range<usize>) -> Option<(Valu
     Some((Value::Text(choice.clone()), span))
 }
 
-/// Returns the end of the value before a remark in parentheses at its
-/// end, as in `$5.00 (incl. VAT)`.
 fn before_remark(body: &str) -> Option<usize> {
     let open = body.rfind('(')?;
     let before = body[..open].trim_end();
     (!before.is_empty() && before.len() < open && is_remark(&body[open..])).then_some(before.len())
 }
 
-/// Tells if `text` is one remark in parentheses, as in ` (incl. VAT)`.
 pub(super) fn is_remark(text: &str) -> bool {
     text.trim_start()
         .strip_prefix('(')

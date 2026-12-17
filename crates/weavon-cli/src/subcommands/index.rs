@@ -1,8 +1,3 @@
-//! The jobs of the corpus index: the commands `index`, `grep` and `read`,
-//! and the modes `build DIR --to vault`, `inspect DIR --citations` and
-//! `extract --schema` of other commands. A program without the `index`
-//! feature has the command words, and each job gives one error line.
-
 #[cfg(feature = "index")]
 mod corpus;
 #[cfg(feature = "index")]
@@ -14,9 +9,8 @@ use weavon::Result;
 
 use super::Subcommand;
 
-/// A job of the index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
+pub(super) enum Job {
     Index,
     Grep,
     Read,
@@ -25,22 +19,20 @@ pub(super) enum Mode {
     Schema,
 }
 
-impl Mode {
-    /// The command line that starts the job, for messages.
+impl Job {
     #[cfg(not(feature = "index"))]
     fn command(self) -> &'static str {
         match self {
-            Mode::Index => "weavon index",
-            Mode::Grep => "weavon grep",
-            Mode::Read => "weavon read",
-            Mode::Vault => "weavon build --to vault",
-            Mode::Citations => "weavon inspect --citations",
-            Mode::Schema => "weavon extract --schema",
+            Job::Index => "weavon index",
+            Job::Grep => "weavon grep",
+            Job::Read => "weavon read",
+            Job::Vault => "weavon build --to vault",
+            Job::Citations => "weavon inspect --citations",
+            Job::Schema => "weavon extract --schema",
         }
     }
 }
 
-/// Returns the summary of a command of the index.
 pub(super) fn summary(command: Subcommand) -> Option<&'static str> {
     Some(match command {
         Subcommand::Index => "Build or update the search index of a folder",
@@ -50,24 +42,24 @@ pub(super) fn summary(command: Subcommand) -> Option<&'static str> {
     })
 }
 
-/// Tells if this program can run `command`. Without the `index` feature,
-/// the commands of the index give only an error.
 pub(super) fn built(command: Subcommand) -> bool {
-    cfg!(feature = "index") || summary(command).is_none()
+    cfg!(feature = "index")
+        || !matches!(
+            command,
+            Subcommand::Index | Subcommand::Grep | Subcommand::Read
+        )
 }
 
-/// Returns the job of the index that an option of `build`, `inspect` or
-/// `extract` asks for.
-pub(super) fn option_mode(command: Subcommand, arguments: &[String]) -> Option<Mode> {
+pub(super) fn option_job(command: Subcommand, arguments: &[String]) -> Option<Job> {
     let mut options = arguments.iter().take_while(|arg| *arg != "--");
     match command {
-        Subcommand::Build => asks_for_vault(options).then_some(Mode::Vault),
+        Subcommand::Build => asks_for_vault(options).then_some(Job::Vault),
         Subcommand::Inspect => options
             .any(|arg| arg == "--citations")
-            .then_some(Mode::Citations),
+            .then_some(Job::Citations),
         Subcommand::Extract => options
             .any(|arg| arg == "--schema" || arg.starts_with("--schema="))
-            .then_some(Mode::Schema),
+            .then_some(Job::Schema),
         _ => None,
     }
 }
@@ -86,38 +78,32 @@ fn asks_for_vault<'a>(mut options: impl Iterator<Item = &'a String>) -> bool {
     false
 }
 
-/// Runs a job of the index and returns the exit code.
-///
-/// # Errors
-///
-/// A bad option, a read or write error, or an error of the index.
-pub(super) fn run(mode: Mode, arguments: &[String]) -> Result<i32> {
+pub(super) fn run(job: Job, arguments: &[String]) -> Result<i32> {
     #[cfg(feature = "index")]
-    return match mode {
-        Mode::Index => find::index(arguments),
-        Mode::Grep => find::grep(arguments),
-        Mode::Read => find::read(arguments),
-        Mode::Vault => outputs::vault(arguments),
-        Mode::Citations => outputs::citations(arguments),
-        Mode::Schema => outputs::schema(arguments),
+    return match job {
+        Job::Index => find::index(arguments),
+        Job::Grep => find::grep(arguments),
+        Job::Read => find::read(arguments),
+        Job::Vault => outputs::vault(arguments),
+        Job::Citations => outputs::citations(arguments),
+        Job::Schema => outputs::schema(arguments),
     };
     #[cfg(not(feature = "index"))]
     {
         let _ = arguments;
         Err(crate::opt_err_fmt(format_args!(
             "{} needs the `index` feature, and this weavon program has no `index` feature.\nBuild weavon with `cargo install weavon-cli --features index`.",
-            mode.command()
+            job.command()
         )))
     }
 }
 
-/// Returns the help text of a job of the index.
-pub(super) fn usage(mode: Mode) -> &'static str {
+pub(super) fn usage(job: Job) -> &'static str {
     #[cfg(feature = "index")]
-    return find::usage(mode);
+    return find::usage(job);
     #[cfg(not(feature = "index"))]
     {
-        let _ = mode;
+        let _ = job;
         "This weavon program has no `index` feature.\nBuild weavon with `cargo install weavon-cli --features index`.\n"
     }
 }
@@ -140,13 +126,13 @@ mod tests {
             "-t vault docs",
         ] {
             assert_eq!(
-                option_mode(Subcommand::Build, &words(line)),
-                Some(Mode::Vault),
+                option_job(Subcommand::Build, &words(line)),
+                Some(Job::Vault),
                 "{line}"
             );
         }
         for line in ["docs --to html", "docs --toc", "-- --to vault", "vault"] {
-            assert_eq!(option_mode(Subcommand::Build, &words(line)), None, "{line}");
+            assert_eq!(option_job(Subcommand::Build, &words(line)), None, "{line}");
         }
     }
 
@@ -155,17 +141,14 @@ mod tests {
         let citations = words("docs --citations");
         let schema = words("--schema=s.json a.md");
         assert_eq!(
-            option_mode(Subcommand::Inspect, &citations),
-            Some(Mode::Citations)
+            option_job(Subcommand::Inspect, &citations),
+            Some(Job::Citations)
         );
+        assert_eq!(option_job(Subcommand::Extract, &schema), Some(Job::Schema));
+        assert_eq!(option_job(Subcommand::Extract, &citations), None);
+        assert_eq!(option_job(Subcommand::Inspect, &words("a.md")), None);
         assert_eq!(
-            option_mode(Subcommand::Extract, &schema),
-            Some(Mode::Schema)
-        );
-        assert_eq!(option_mode(Subcommand::Extract, &citations), None);
-        assert_eq!(option_mode(Subcommand::Inspect, &words("a.md")), None);
-        assert_eq!(
-            option_mode(Subcommand::Inspect, &words("-- --citations")),
+            option_job(Subcommand::Inspect, &words("-- --citations")),
             None
         );
     }

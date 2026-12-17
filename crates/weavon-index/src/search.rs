@@ -512,8 +512,6 @@ fn snippet(text: &str, ranges: &[Range<usize>]) -> (String, Vec<Range<usize>>) {
     (text[start..end].to_owned(), highlights)
 }
 
-/// Moves `start` past the rest of a word that it cuts and past the spaces
-/// after it, but not past `first`.
 fn word_start(text: &str, start: usize, first: usize) -> usize {
     let lead = &text[start..first];
     let skip = if cuts_a_word(text, start) {
@@ -525,8 +523,6 @@ fn word_start(text: &str, start: usize, first: usize) -> usize {
     first - rest.trim_start().len()
 }
 
-/// Moves `end` back before a word that it cuts and before the spaces in
-/// front of it, but not before `keep`.
 fn word_end(text: &str, start: usize, end: usize, keep: usize) -> usize {
     let whole = if cuts_a_word(text, end) {
         text[start..end]

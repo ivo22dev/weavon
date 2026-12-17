@@ -30,12 +30,25 @@ fn open(bytes: &[u8]) -> Result<CorpusIndex, IndexError> {
     CorpusIndex::open(bytes, &IndexConfig::default(), &Interrupt::none())
 }
 
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = u32::MAX;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
 fn reseal(file: &mut [u8]) {
-    let mut crc = flate2::Crc::new();
-    crc.update(&file[..24]);
-    crc.update(&[0; 4]);
-    crc.update(&file[28..]);
-    file[24..28].copy_from_slice(&crc.sum().to_le_bytes());
+    file[24..28].fill(0);
+    let checksum = crc32(file);
+    file[24..28].copy_from_slice(&checksum.to_le_bytes());
 }
 
 fn section_at(file: &[u8], index: usize) -> usize {
@@ -116,6 +129,15 @@ fn an_index_reads_back_each_document_record() {
     assert_eq!(amounts.len(), 1);
     assert_eq!(amounts[0].locator, "b2");
     assert_eq!(&blocks[1].2[amounts[0].span.clone()], "$1,000");
+}
+
+#[test]
+fn the_checksum_is_the_crc32_of_gzip_and_zip() {
+    assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+    let mut file = encode(&IndexConfig::default(), &tiny_corpus());
+    let stored = u32::from_le_bytes(file[24..28].try_into().unwrap());
+    file[24..28].fill(0);
+    assert_eq!(stored, crc32(&file));
 }
 
 #[test]

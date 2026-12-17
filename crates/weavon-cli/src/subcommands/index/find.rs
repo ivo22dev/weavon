@@ -1,6 +1,3 @@
-//! `weavon index`, `weavon grep` and `weavon read`, and the help text of
-//! each job of the index.
-
 use std::path::Path;
 
 use weavon::Result;
@@ -13,7 +10,7 @@ use weavon_index::{
 
 use super::super::args::{Arg, Args};
 use super::super::document::{native_context, note, read_bytes, write_output};
-use super::Mode;
+use super::Job;
 use super::corpus::{Folder, current_index, document_text, index_error, store};
 
 const INDEX_USAGE: &str = "Usage: weavon index [DIR] [OPTIONS]
@@ -106,20 +103,18 @@ Options:
 
 const DEFAULT_HITS: usize = 20;
 
-pub(super) fn usage(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Index => INDEX_USAGE,
-        Mode::Grep => GREP_USAGE,
-        Mode::Read => READ_USAGE,
-        Mode::Vault => VAULT_USAGE,
-        Mode::Citations => CITATIONS_USAGE,
-        Mode::Schema => SCHEMA_USAGE,
+pub(super) fn usage(job: Job) -> &'static str {
+    match job {
+        Job::Index => INDEX_USAGE,
+        Job::Grep => GREP_USAGE,
+        Job::Read => READ_USAGE,
+        Job::Vault => VAULT_USAGE,
+        Job::Citations => CITATIONS_USAGE,
+        Job::Schema => SCHEMA_USAGE,
     }
 }
 
-/// Returns the folder argument, or the current folder, after a check that
-/// it is a folder.
-pub(super) fn folder(command: &str, dir: Option<String>) -> Result<String> {
+pub(super) fn existing_folder(command: &str, dir: Option<String>) -> Result<String> {
     let dir = dir.unwrap_or_else(|| ".".to_owned());
     if Path::new(&dir).is_dir() {
         Ok(dir)
@@ -130,7 +125,6 @@ pub(super) fn folder(command: &str, dir: Option<String>) -> Result<String> {
     }
 }
 
-/// Returns the path of `path` in the folder `dir`, as the user typed `dir`.
 pub(super) fn in_folder(dir: &str, path: &str) -> String {
     match dir.trim_end_matches(['/', '\\']) {
         "." => path.to_owned(),
@@ -139,7 +133,6 @@ pub(super) fn in_folder(dir: &str, path: &str) -> String {
     }
 }
 
-/// Writes a line to standard error for each file that gave no text.
 pub(super) fn note_failed(command: &str, dir: &str, failed: &[(String, String)]) {
     for (path, cause) in failed {
         note(&format!(
@@ -175,7 +168,7 @@ pub(super) fn index(arguments: &[String]) -> Result<i32> {
             }
         }
     }
-    let dir = folder("index", dir)?;
+    let dir = existing_folder("index", dir)?;
     let root = Path::new(&dir);
     let (store, config, none) = (store(root), IndexConfig::default(), Interrupt::none());
     let mut folder = Folder::new(root);
@@ -341,7 +334,7 @@ fn kind_name(kind: BlockKind) -> &'static str {
 
 pub(super) fn grep(arguments: &[String]) -> Result<i32> {
     let options = grep_options(arguments)?;
-    let dir = folder("grep", options.dir.clone())?;
+    let dir = existing_folder("grep", options.dir.clone())?;
     let root = Path::new(&dir);
     let (config, none) = (IndexConfig::default(), Interrupt::none());
     let index = if options.stored {
@@ -497,8 +490,6 @@ pub(super) fn read(arguments: &[String]) -> Result<i32> {
     Ok(0)
 }
 
-/// Keeps the blocks of `text` that `part` names: one block, or each block
-/// of a page.
 fn select(path: &str, text: DocumentText, part: &Part) -> Result<DocumentText> {
     let named = part.to_string();
     let wanted = |locator: &str| match part {
