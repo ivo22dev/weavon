@@ -8,7 +8,7 @@ use std::ops::Range;
 use weavon_ast::json::JsonWriter;
 
 use self::parse::{Entry, Word};
-use crate::document::{BlockKind, DocumentText};
+use crate::document::{BlockKind, DocumentText, address};
 use crate::entity::{EntityKind, extract_entities};
 use crate::error::IndexError;
 use crate::index::CorpusIndex;
@@ -570,7 +570,7 @@ impl Reader<'_> {
     fn place(&self, block: usize, span: Range<usize>) -> Place {
         let block = &self.text.blocks[block];
         Place {
-            locator: format!("{}#{}", self.path(), block.locator.as_str()),
+            locator: address(self.path(), block.locator.as_str()),
             text: block.text.get(span.clone()).unwrap_or_default().to_owned(),
             span,
         }
@@ -758,7 +758,7 @@ impl Reader<'_> {
                             path: self.path().to_owned(),
                             key: key.to_owned(),
                             from: place,
-                            to: format!("{}#{}", self.path(), blocks[heading].locator.as_str()),
+                            to: address(self.path(), blocks[heading].locator.as_str()),
                         })
                     }
                     Some(_) => {}

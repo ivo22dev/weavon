@@ -10,9 +10,7 @@ use std::collections::BTreeMap;
 use common::SplitMix64;
 use weavon_ast::json::{JsonWriter, parse_value};
 use weavon_core::CancelToken;
-use weavon_index::{
-    Conflict, DocPath, DocumentText, Extraction, FieldValue, IndexError, Interrupt, Schema,
-};
+use weavon_index::{Conflict, DocumentText, Extraction, FieldValue, IndexError, Interrupt, Schema};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/schema/");
 
@@ -30,9 +28,8 @@ fn document(text: &str) -> DocumentText {
 }
 
 fn extract(schema: &Schema, path: &str, text: &str) -> Extraction {
-    let path = DocPath::new(path).unwrap();
     schema
-        .extract(&path, &document(text), &Interrupt::none())
+        .extract(path, &document(text), &Interrupt::none())
         .unwrap()
 }
 
@@ -172,11 +169,8 @@ fn a_cancelled_interrupt_stops_the_extraction() {
     let token = CancelToken::new();
     token.cancel();
     let interrupt = Interrupt::none().with_cancel(token);
-    let result = schema("invoice").extract(
-        &DocPath::new("a.txt").unwrap(),
-        &document(&fixture("invoice-acme.txt")),
-        &interrupt,
-    );
+    let result =
+        schema("invoice").extract("a.txt", &document(&fixture("invoice-acme.txt")), &interrupt);
     assert!(matches!(result, Err(IndexError::Cancelled)));
 }
 

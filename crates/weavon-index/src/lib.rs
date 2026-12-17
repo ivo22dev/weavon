@@ -66,7 +66,7 @@ pub use citations::{
 };
 pub use document::{
     BlockKind, BlockLocator, Corpus, CorpusEntry, DocPath, DocumentText, FileStamp, SourceDocument,
-    TextBlock,
+    TextBlock, address,
 };
 pub use entity::{Entity, EntityKind, extract_entities};
 pub use error::IndexError;
