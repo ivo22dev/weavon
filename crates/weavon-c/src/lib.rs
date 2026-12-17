@@ -21,7 +21,6 @@
 //! [`drop_deep`]: weavon_ast::drop_deep
 
 mod call;
-mod document_tools;
 mod documents;
 mod operations;
 

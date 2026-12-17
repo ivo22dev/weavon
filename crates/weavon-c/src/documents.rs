@@ -5,10 +5,10 @@
 use std::ffi::c_char;
 use std::ptr;
 
+use weavon::document_tools::DEFAULT_TOKENS;
 use weavon::rag::ChunkOptions;
 
 use crate::call::{Failure, check_input, guarded};
-use crate::document_tools::DEFAULT_TOKENS;
 use crate::operations::{Control, Document, DocumentRequest, Tool, chunk, diff, run_tool};
 use crate::{
     WeavonCancelToken, WeavonResult, bytes_arg, optional_cancel_token, optional_str,

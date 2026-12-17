@@ -281,7 +281,7 @@ fn a_pdf_has_no_block_addresses() {
     assert_eq!(block.status, WEAVON_ERR_INVALID_ARG);
     assert_eq!(
         block.error,
-        "a pdf document has no block addresses; extract it with no address"
+        "a pdf document has no block addresses; read it with no `address`"
     );
 }
 

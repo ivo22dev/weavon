@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use weavon::document_tools::{AddressedDocument, DEFAULT_TOKENS, ExtractError};
 use weavon::formats;
 use weavon::lint::{LintOptions, lint_document};
 use weavon::pipeline::{ReadDocument, read_bytes};
@@ -10,7 +11,6 @@ use weavon_core::{
     render_human, render_json, render_sarif,
 };
 
-use super::document_tools::{self, DEFAULT_TOKENS, Parsed, ToolError};
 use super::pipeline::{input_bytes, pdf_available, write_pdf};
 use super::{
     Failure, MAX_CHUNK_TOKENS, WasmOutput, check_input, finish, format_name, invalid, parse,
@@ -298,9 +298,12 @@ struct ExtractRequest {
 }
 
 /// Reads the document of a tool request with source spans.
-fn parse_tool_input(request: ToolRequest, context: &mut Context) -> Result<Parsed, Failure> {
+fn parse_tool_input(
+    request: ToolRequest,
+    context: &mut Context,
+) -> Result<AddressedDocument, Failure> {
     let input = input_bytes(request.input, request.input_base64.as_deref())?;
-    Ok(document_tools::parse(
+    Ok(AddressedDocument::read(
         &input,
         request.source.as_deref(),
         format_name(request.from.as_deref()),
@@ -318,8 +321,9 @@ fn parse_tool_input(request: ToolRequest, context: &mut Context) -> Result<Parse
 pub fn inspect(request: &[u8]) -> WasmOutput {
     finish(parse(request).and_then(|request| {
         let mut context = sandboxed_context(CompatMode::Native, None);
-        let parsed = parse_tool_input(request, &mut context)?;
-        Ok(document_tools::inspect(&parsed).into_bytes())
+        Ok(parse_tool_input(request, &mut context)?
+            .inspect()
+            .into_bytes())
     }))
 }
 
@@ -339,18 +343,17 @@ pub fn extract(request: &[u8]) -> WasmOutput {
             main_content: request.main_content,
             clean: request.clean,
         };
-        let parsed = parse_tool_input(document, &mut context)?;
-        let json = document_tools::extract(
-            &parsed,
-            request.address.as_deref(),
-            request.tokens.unwrap_or(DEFAULT_TOKENS),
-            request.envelope,
-            &mut context,
-        )
-        .map_err(|error| match error {
-            ToolError::Argument(message) => Failure::InvalidArg(message),
-            ToolError::Weavon(error) => Failure::from(error),
-        })?;
+        let json = parse_tool_input(document, &mut context)?
+            .extract(
+                request.address.as_deref(),
+                request.tokens.unwrap_or(DEFAULT_TOKENS),
+                request.envelope,
+                &mut context,
+            )
+            .map_err(|error| match error {
+                ExtractError::Address(message) => Failure::InvalidArg(message),
+                ExtractError::Write(error) => Failure::from(error),
+            })?;
         Ok(json.into_bytes())
     }))
 }
@@ -362,7 +365,15 @@ pub fn extract(request: &[u8]) -> WasmOutput {
 pub fn check(request: &[u8]) -> WasmOutput {
     finish(parse(request).and_then(|request| {
         let mut context = sandboxed_context(CompatMode::Native, None);
-        let parsed = parse_tool_input(request, &mut context)?;
-        Ok(document_tools::check(&parsed, &mut context).into_bytes())
+        let document = parse_tool_input(request, &mut context)?;
+        let diagnostics = lint_document(
+            document.document(),
+            document.text(),
+            &LintOptions::default(),
+            &mut context,
+        );
+        Ok(document
+            .check(&diagnostics, context.source_map())
+            .into_bytes())
     }))
 }

@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use weavon::WEAVON_VERSION;
+use weavon::document_tools::{AddressedDocument, ExtractError};
 use weavon::formats;
 use weavon::lint::{LintOptions, lint_document};
 use weavon::pipeline::{PipelineOptions, PipelineResult, ReadDocument, convert_bytes, read_bytes};
@@ -19,7 +20,6 @@ use weavon_core::{
 };
 
 use crate::call::{Failure, sandboxed_context};
-use crate::document_tools::{self, ToolError};
 
 /// Returns the supported input format names for `mode` as newline-terminated
 /// UTF-8 lines, derived dynamically from the authoritative format registry.
@@ -449,7 +449,7 @@ pub(super) enum Tool<'a> {
 pub(super) fn run_tool(request: &DocumentRequest<'_>, tool: Tool<'_>) -> Result<Vec<u8>, Failure> {
     let mut context = request.control.context(CompatMode::Native);
     check_control(&context)?;
-    let parsed = document_tools::parse(
+    let document = AddressedDocument::read(
         request.document.input,
         request.source,
         request.document.from,
@@ -460,20 +460,28 @@ pub(super) fn run_tool(request: &DocumentRequest<'_>, tool: Tool<'_>) -> Result<
     .map_err(|error| map_convert_error(error, &context))?;
     check_control(&context)?;
     let json = match tool {
-        Tool::Inspect => document_tools::inspect(&parsed),
+        Tool::Inspect => document.inspect(),
         Tool::Extract {
             address,
             tokens,
             envelope,
-        } => document_tools::extract(&parsed, address, tokens, envelope, &mut context).map_err(
-            |error| match error {
-                ToolError::Argument(message) => Failure::InvalidArg(message),
-                ToolError::Weavon(error) => map_convert_error(error, &context),
-            },
-        )?,
-        Tool::Check => document_tools::check(&parsed, &mut context),
+        } => document
+            .extract(address, tokens, envelope, &mut context)
+            .map_err(|error| match error {
+                ExtractError::Address(message) => Failure::InvalidArg(message),
+                ExtractError::Write(error) => map_convert_error(error, &context),
+            })?,
+        Tool::Check => {
+            let diagnostics = lint_document(
+                document.document(),
+                document.text(),
+                &LintOptions::default(),
+                &mut context,
+            );
+            document.check(&diagnostics, context.source_map())
+        }
     };
-    drop(parsed);
+    drop(document);
     check_control(&context)?;
     Ok(json.into_bytes())
 }

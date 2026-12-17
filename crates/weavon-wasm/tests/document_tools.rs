@@ -6,8 +6,6 @@
     reason = "a failed step stops the test with a panic"
 )]
 
-use std::path::Path;
-
 use serde_json::{Value, json};
 use weavon_wasm::api::{self, CODE_INVALID_ARG, WasmOutput};
 
@@ -43,17 +41,6 @@ fn revision(source: &str, sha256: &str) -> Value {
         "source_sha256": sha256,
         "analysis_id": format!("weavon-{}/blocks", weavon::WEAVON_VERSION),
     })
-}
-
-#[test]
-fn the_document_tools_are_the_same_file_as_in_the_c_abi() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let wasm = std::fs::read(crates.join("weavon-wasm/src/api/document_tools.rs")).unwrap();
-    let c = std::fs::read(crates.join("weavon-c/src/document_tools.rs")).unwrap();
-    assert!(
-        wasm == c,
-        "copy crates/weavon-c/src/document_tools.rs to weavon-wasm"
-    );
 }
 
 #[test]

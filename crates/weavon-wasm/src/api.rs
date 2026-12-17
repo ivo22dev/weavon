@@ -33,7 +33,6 @@ use weavon_core::{
 use crate::base64;
 
 mod document;
-mod document_tools;
 mod options;
 mod pipeline;
 
