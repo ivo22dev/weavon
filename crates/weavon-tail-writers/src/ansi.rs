@@ -11,9 +11,8 @@ use weavon_core::shared::is_haskell_space;
 use weavon_core::shared::meta_context::meta_to_context;
 use weavon_core::{Context, FormatId, LogMessage, WrapOption, WriterOptions};
 use weavon_layout::{
-    Color, Doc, bg, blankline, blanklines, bold, cblock, chomp, cr, fg, hang, hcat, hsep, italic,
-    lblock, link, literal, nest, nowrap, prefixed, rblock, space, strikeout, text, underlined,
-    vcat, vfill, vsep,
+    Color, Doc, bg, blankline, bold, cblock, chomp, cr, fg, hang, hcat, hsep, italic, lblock, link,
+    literal, nest, nowrap, prefixed, rblock, space, strikeout, text, underlined, vcat, vfill, vsep,
 };
 use weavon_templates::Val;
 
@@ -379,7 +378,7 @@ impl Renderer<'_> {
                 | Block::HorizontalRule => Some(true),
                 Block::CodeBlock(b) if self.highlights(&b.0) => Some(false),
                 Block::CodeBlock(b) if b.1.is_empty() => None,
-                Block::CodeBlock(b) => Some(b.1.ends_with('\n')),
+                Block::CodeBlock(_) => Some(false),
                 Block::Plain(items) | Block::Para(items)
                     if inlines_write_nothing(items, self.raw_ansi) =>
                 {
@@ -449,21 +448,14 @@ impl Renderer<'_> {
                 None => {}
             }
         }
-        // Empty lines inside the code stay, as blank lines between the others.
         let mut lines = Doc::default();
-        let mut empty = 0;
-        for line in code.split_terminator('\n') {
-            if line.is_empty() {
-                empty += 1;
-                continue;
+        for (index, line) in code.split('\n').enumerate() {
+            if index > 0 {
+                lines += fg(Color::Red, literal("\n"));
             }
-            if empty > 0 && !lines.is_empty() {
-                lines += blanklines(empty);
-            } else if !lines.is_empty() {
-                lines += cr();
+            if !line.is_empty() {
+                lines += fg(Color::Red, literal(line));
             }
-            empty = 0;
-            lines += fg(Color::Red, literal(line));
         }
         nest(4, lines) + blankline()
     }
