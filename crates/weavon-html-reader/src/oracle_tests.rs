@@ -602,3 +602,137 @@ fn a_backslash_escapes_a_carriage_return_in_tex_math() {
         ),
     ]);
 }
+
+// I-HTMLR-19: the content between the items of a note list is dropped. At
+// the start or after a block, a close tag fails the list. After an item,
+// text fails the list, an element without content is skipped, and the open
+// tag of another inline element starts inline content that the close tag of
+// the list fails. A bare `hr` after an item fails the list.
+#[test]
+fn a_note_list_drops_the_content_between_its_items() {
+    assert_cases(&[
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><li id=a>a</li><span>x</span><li>b</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]}]}]"#,
+            &[r#"INFO Skipped '</span>' at input line 1 column 96"#],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><li id=a>a</li><span>x<p>p</p><li>b</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><li id=a>a</li><br>x<li>b</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><li id=a>a</li><b></b>x<li>b</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[]}]},{"t":"Div","c":[["",[],[["role","doc-endnotes"]]],[{"t":"Plain","c":[{"t":"Str","c":"a"}]},{"t":"Plain","c":[{"t":"Strong","c":[]},{"t":"Str","c":"x"}]},{"t":"Plain","c":[{"t":"Str","c":"b"}]}]]}]"#,
+            &[
+                r#"INFO Skipped '<ol>' at input line 1 column 70"#,
+                r#"INFO Skipped '<li id="a">' at input line 1 column 74"#,
+                r#"INFO Skipped '</li>' at input line 1 column 84"#,
+                r#"INFO Skipped '<li>' at input line 1 column 97"#,
+                r#"INFO Skipped '</li>' at input line 1 column 102"#,
+                r#"INFO Skipped '</ol>' at input line 1 column 107"#,
+                r#"WARNING Reference not found for 'a' at input line 1 column 4"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><li id=a>a</li><a></a></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><li id=a>a</li><input></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[]}]},{"t":"Div","c":[["",[],[["role","doc-endnotes"]]],[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]]}]"#,
+            &[
+                r#"INFO Skipped '<ol>' at input line 1 column 70"#,
+                r#"INFO Skipped '<li id="a">' at input line 1 column 74"#,
+                r#"INFO Skipped '</li>' at input line 1 column 84"#,
+                r#"INFO Skipped '<input>' at input line 1 column 89"#,
+                r#"INFO Skipped '</ol>' at input line 1 column 96"#,
+                r#"WARNING Reference not found for 'a' at input line 1 column 4"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><li id=a>a</li><hr><li>b</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[]}]},{"t":"Div","c":[["",[],[["role","doc-endnotes"]]],[{"t":"Plain","c":[{"t":"Str","c":"a"}]},{"t":"Plain","c":[{"t":"Str","c":"b"}]}]]}]"#,
+            &[
+                r#"INFO Skipped '<ol>' at input line 1 column 70"#,
+                r#"INFO Skipped '<li id="a">' at input line 1 column 74"#,
+                r#"INFO Skipped '</li>' at input line 1 column 84"#,
+                r#"INFO Skipped '<li>' at input line 1 column 93"#,
+                r#"INFO Skipped '</li>' at input line 1 column 98"#,
+                r#"INFO Skipped '</ol>' at input line 1 column 103"#,
+                r#"WARNING Reference not found for 'a' at input line 1 column 4"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol>x<p>p</p>x<li id=a>a</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><p>p</p></b><li id=a>a</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[]}]},{"t":"Div","c":[["",[],[["role","doc-endnotes"]]],[{"t":"Para","c":[{"t":"Str","c":"p"}]},{"t":"Plain","c":[{"t":"Str","c":"a"}]}]]}]"#,
+            &[
+                r#"INFO Skipped '<ol>' at input line 1 column 70"#,
+                r#"INFO Skipped '</b>' at input line 1 column 82"#,
+                r#"INFO Skipped '<li id="a">' at input line 1 column 86"#,
+                r#"INFO Skipped '</li>' at input line 1 column 96"#,
+                r#"INFO Skipped '</ol>' at input line 1 column 101"#,
+                r#"WARNING Reference not found for 'a' at input line 1 column 4"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#a" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><p>p</p> </b><li id=a>a</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]}]}]"#,
+            &[r#"INFO Skipped '</b>' at input line 1 column 83"#],
+        ),
+    ]);
+}
+
+// I-HTMLR-19: the headings of the blocks that a note list drops take
+// identifiers, except a heading that is a block of the list after the first
+// item. The dropped blocks are not a note for an empty reference.
+#[test]
+fn the_dropped_headings_of_a_note_list_take_identifiers() {
+    assert_cases(&[
+        (
+            r#"html"#,
+            r##"<p><a href="#n" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><h2>t</h2><li id=n>a<h2>t</h2></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[{"t":"Plain","c":[{"t":"Str","c":"a"}]},{"t":"Header","c":[2,["t-1",[],[]],[{"t":"Str","c":"t"}]]}]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<section role=doc-endnotes><ol><li id=n>a</li><h2>t</h2><div><h2>t</h2></div></ol></section><h2>t</h2>"#,
+            r#"[{"t":"Header","c":[2,["t-1",[],[]],[{"t":"Str","c":"t"}]]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#n" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><li id=m>m</li><h2>q</h2><li id=n><h2>z</h2></li></ol></section><h2>z</h2>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[{"t":"Header","c":[2,["z",[],[]],[{"t":"Str","c":"z"}]]}]}]},{"t":"Header","c":[2,["z-1",[],[]],[{"t":"Str","c":"z"}]]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r##"<p><a href="#" role=doc-noteref>1</a></p><section role=doc-endnotes><ol><h2>t</h2><li id=n>a</li></ol></section>"##,
+            r#"[{"t":"Para","c":[{"t":"Note","c":[]}]}]"#,
+            &[r#"WARNING Reference not found for '' at input line 1 column 4"#],
+        ),
+    ]);
+}
