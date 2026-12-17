@@ -481,6 +481,8 @@ impl<'a> Render<'a> {
         let mut after_markup = false;
         let mut after_linebreak = false;
         let mut after_newline = false;
+        // Pandoc writes a space right after another space as a literal space.
+        let mut after_space = false;
         let mut prev: Option<&Inline> = None;
         let mut groups = nodes
             .chunk_by(|a, b| matches!((a, b), (Inline::Str(_), Inline::Str(_))))
@@ -544,6 +546,9 @@ impl<'a> Render<'a> {
                     at_line_end: matches!(next_node, None | Some(Inline::SoftBreak)),
                 };
                 escape(&text, after_markup, trailing_dollar, line_start, spaces)
+            } else if matches!(node, Inline::Space) && after_space {
+                after_newline = false;
+                layout::literal(" ")
             } else {
                 after_newline = false;
                 self.inline(node, depth, after_markup, trailing_dollar)?
@@ -558,6 +563,7 @@ impl<'a> Render<'a> {
             );
             if !empty_str {
                 after_linebreak = matches!(node, Inline::LineBreak);
+                after_space = matches!(node, Inline::Space | Inline::SoftBreak);
                 prev = group.last();
             }
         }
