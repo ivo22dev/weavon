@@ -4,8 +4,8 @@ use weavon_ast::json::show_char;
 use weavon_layout::{literal, space};
 
 use super::{
-    Acc, Closer, Fatal, MAX_BLOCK_WIDTH, MAX_NESTS, MAX_PARTIAL_LOADS, MAX_PARTIAL_NESTING, Parser,
-    PartialKey, R, RESERVED, Snapshot, is_space, partial_path, to_breakable,
+    Acc, Closer, Fatal, MAX_BLOCK_WIDTH, MAX_OPEN_NESTS, MAX_PARTIAL_LOADS, MAX_PARTIAL_NESTING,
+    Parser, PartialKey, R, RESERVED, Snapshot, is_space, partial_path, to_breakable,
 };
 use crate::categories::is_alphanumeric;
 use crate::parsec::{PErr, Pos};
@@ -25,12 +25,19 @@ struct Nest {
     old_col: Option<u32>,
     first: Option<Node>,
     rest: Vec<Node>,
-    tail: Option<(Snapshot, Acc, Vec<Node>)>,
+    tail: Option<Tail>,
 }
 
-enum Resume {
-    Template(Box<Nest>),
-    Outer(Result<Body, R<Node>>),
+struct Tail {
+    start: Snapshot,
+    acc: Acc,
+    blanks: Vec<Node>,
+}
+
+enum Step {
+    Body(Body),
+    Nest(Box<Nest>),
+    Done(R<Node>),
 }
 
 impl Parser<'_> {
@@ -49,99 +56,78 @@ impl Parser<'_> {
 
     fn p_template_body(&mut self) -> R<Node> {
         let mut stack: Vec<Box<Nest>> = Vec::new();
-        let mut next = self.start_template();
+        let mut step = self.start_template();
         loop {
-            let mut done = match next {
-                Ok(body) => match self.pieces(body) {
-                    Ok(done) => done,
-                    Err(nest) => {
-                        stack.push(nest);
-                        next = self.start_nested_template();
-                        continue;
+            step = match step {
+                Step::Body(body) => self.piece(body),
+                Step::Nest(nest) => {
+                    stack.push(nest);
+                    self.start_nested_template()
+                }
+                Step::Done(reply) => match stack.pop() {
+                    None => return reply,
+                    Some(nest) => {
+                        self.open_nests -= 1;
+                        self.resume(nest, reply)
                     }
                 },
-                Err(done) => done,
-            };
-            next = loop {
-                let Some(nest) = stack.pop() else {
-                    return done;
-                };
-                self.nests -= 1;
-                match self.resume(nest, done) {
-                    Resume::Template(nest) => {
-                        stack.push(nest);
-                        break self.start_nested_template();
-                    }
-                    Resume::Outer(Ok(body)) => break Ok(body),
-                    Resume::Outer(Err(outer)) => done = outer,
-                }
             };
         }
     }
 
-    fn start_template(&mut self) -> Result<Body, R<Node>> {
+    fn start_template(&mut self) -> Step {
         let mut acc = Acc::new(&self.pos);
         match acc.step(self.p_comments()) {
-            Ok(()) => Ok(Body {
+            Ok(()) => Step::Body(Body {
                 acc,
                 items: Vec::new(),
                 last: None,
             }),
-            Err(fail) => Err(Err(fail)),
+            Err(fail) => Step::Done(Err(fail)),
         }
     }
 
-    fn start_nested_template(&mut self) -> Result<Body, R<Node>> {
-        self.nests += 1;
-        if self.nests > MAX_NESTS {
-            return Err(self.fatal_error(Fatal::TooDeep));
+    fn start_nested_template(&mut self) -> Step {
+        self.open_nests += 1;
+        if self.open_nests > MAX_OPEN_NESTS {
+            return Step::Done(self.fatal_error(Fatal::TooDeep));
         }
         self.start_template()
     }
 
-    fn pieces(&mut self, mut body: Body) -> Result<R<Node>, Box<Nest>> {
-        loop {
-            let start = self.save();
-            if self.peek() == Some('$') {
-                let col = self.pos.column();
-                let piece = Acc::new(&self.pos);
-                let mut acc = Acc::new(&self.pos);
-                match self.p_enclosed(|s| s.char_('^')) {
-                    Ok((_, consumed, err)) => {
-                        acc.absorb(consumed, err);
-                        return Err(Box::new(Nest {
-                            outer: body,
-                            start,
-                            piece,
-                            acc,
-                            old_col: self.st.nested_col.replace(col),
-                            first: None,
-                            rest: Vec::new(),
-                            tail: None,
-                        }));
-                    }
-                    Err(_) => self.restore(start.clone()),
+    fn piece(&mut self, body: Body) -> Step {
+        let start = self.save();
+        if self.peek() == Some('$') {
+            let col = self.pos.column();
+            let piece = Acc::new(&self.pos);
+            let mut acc = Acc::new(&self.pos);
+            match self.p_enclosed(|s| s.char_('^')) {
+                Ok((_, consumed, err)) => {
+                    acc.absorb(consumed, err);
+                    return Step::Nest(Box::new(Nest {
+                        outer: body,
+                        start,
+                        piece,
+                        acc,
+                        old_col: self.st.nested_col.replace(col),
+                        first: None,
+                        rest: Vec::new(),
+                        tail: None,
+                    }));
                 }
-            }
-            let reply = self.p_piece();
-            match self.take_piece(body, start, reply) {
-                Ok(more) => body = more,
-                Err(done) => return Ok(done),
+                Err(_) => self.restore(start.clone()),
             }
         }
+        let reply = self.p_piece();
+        self.take_piece(body, start, reply)
     }
 
-    fn take_piece(
-        &mut self,
-        mut body: Body,
-        start: Snapshot,
-        reply: R<Node>,
-    ) -> Result<Body, R<Node>> {
+    fn take_piece(&mut self, mut body: Body, start: Snapshot, reply: R<Node>) -> Step {
         match reply {
             Ok((node, true, err)) => {
                 body.items.push(node);
                 body.last = Some(err);
-                return Ok(body);
+                return Step::Body(body);
             }
             Ok((_, false, err)) => body.acc.absorb(!body.items.is_empty(), err),
             Err(fail) if self.catchable(&fail) => {
@@ -155,13 +141,13 @@ impl Parser<'_> {
             }
             Err((consumed, err)) => {
                 body.acc.absorb(consumed || !body.items.is_empty(), err);
-                return Err(Err((body.acc.consumed, body.acc.err)));
+                return Step::Done(Err((body.acc.consumed, body.acc.err)));
             }
         }
-        Err(body.acc.ok(Node::concat(body.items)))
+        Step::Done(body.acc.ok(Node::concat(body.items)))
     }
 
-    fn resume(&mut self, mut nest: Box<Nest>, done: R<Node>) -> Resume {
+    fn resume(&mut self, mut nest: Box<Nest>, done: R<Node>) -> Step {
         match nest.tail.take() {
             None => match nest.acc.step(done) {
                 Ok(first) => {
@@ -170,7 +156,11 @@ impl Parser<'_> {
                 }
                 Err(fail) => self.end_nest(nest, Err(fail)),
             },
-            Some((start, mut acc, blanks)) => {
+            Some(Tail {
+                start,
+                mut acc,
+                blanks,
+            }) => {
                 let reply = match acc.step(done) {
                     Ok(next) => acc.ok(Node::concat(blanks).append(next)),
                     Err(fail) => Err(fail),
@@ -180,13 +170,13 @@ impl Parser<'_> {
         }
     }
 
-    fn next_tail(&mut self, mut nest: Box<Nest>) -> Resume {
+    fn next_tail(&mut self, mut nest: Box<Nest>) -> Step {
         let start = self.save();
         let mut acc = Acc::new(&self.pos);
         match self.p_blank_lines(&mut acc) {
             Ok(blanks) => {
-                nest.tail = Some((start, acc, blanks));
-                Resume::Template(nest)
+                nest.tail = Some(Tail { start, acc, blanks });
+                Step::Nest(nest)
             }
             Err(fail) => self.end_tail(nest, start, Err(fail)),
         }
@@ -212,7 +202,7 @@ impl Parser<'_> {
         }
     }
 
-    fn end_tail(&mut self, mut nest: Box<Nest>, start: Snapshot, reply: R<Node>) -> Resume {
+    fn end_tail(&mut self, mut nest: Box<Nest>, start: Snapshot, reply: R<Node>) -> Step {
         match self.attempt(|_| reply) {
             Ok((node, _, err)) => {
                 nest.rest.push(node);
@@ -237,7 +227,7 @@ impl Parser<'_> {
         }
     }
 
-    fn end_nest(&mut self, nest: Box<Nest>, reply: R<Node>) -> Resume {
+    fn end_nest(&mut self, nest: Box<Nest>, reply: R<Node>) -> Step {
         let Nest {
             outer,
             start,
@@ -251,7 +241,7 @@ impl Parser<'_> {
             },
             Err(fail) => Err(fail),
         };
-        Resume::Outer(self.take_piece(outer, start, reply))
+        self.take_piece(outer, start, reply)
     }
 
     /// `pLit <|> pNewline <|> pDirective <|> pEscape`, then comments.
@@ -263,7 +253,7 @@ impl Parser<'_> {
             Self::p_conditional,
             Self::p_for_loop,
             Self::p_reflow_toggle,
-            Self::p_nested,
+            Self::p_nested_opening,
             Self::p_interpolate,
             Self::p_bare_partial,
             Self::p_escape,
@@ -576,7 +566,7 @@ impl Parser<'_> {
         a.ok(Node::Empty)
     }
 
-    fn p_nested(&mut self) -> R<Node> {
+    fn p_nested_opening(&mut self) -> R<Node> {
         let (_, consumed, err) = self.p_enclosed(|s| s.char_('^'))?;
         Ok((Node::Empty, consumed, err))
     }
@@ -725,7 +715,7 @@ impl Parser<'_> {
             text,
             nesting: self.st.partial_nesting,
             depth: self.depth,
-            nests: self.nests,
+            open_nests: self.open_nests,
             breaking_spaces: self.st.breaking_spaces,
             inside_directive: self.st.inside_directive,
         };
