@@ -304,10 +304,17 @@ impl SceneFill {
         let (style_para, style_run) = style.map(|id| self.styles.resolve(&id)).unwrap_or_default();
         let direct = ppr.map(|ppr| ParaProps::read(ns, ppr)).unwrap_or_default();
         let mut para_props = self.styles.para.clone();
-        para_props.over(&style_para);
-        let list = para_props
+        let mut level = ParaProps::default();
+        let list = style_para
             .list(&direct)
-            .and_then(|(num, level)| self.next_list_mark(num, level, &mut para_props));
+            .and_then(|(num, at)| self.next_list_mark(num, at, &mut level));
+        let (first, second) = if direct.numbered() {
+            (&style_para, &level)
+        } else {
+            (&level, &style_para)
+        };
+        para_props.over(first);
+        para_props.over(second);
         para_props.over(&direct);
         let mut base = self.styles.run.clone();
         base.over(&style_run);
