@@ -445,6 +445,22 @@ fn negative_column_after_overflow_becomes_zero() {
     assert_eq!(queries, (0, 0, 1, 0));
 }
 
+/// I-LAYOUT-05: a block keeps the count of the spaces before each line,
+/// and the layout writes them only when it renders the block. Rendered
+/// lengths from `pandoc.layout` in <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
+#[test]
+fn blocks_pad_their_lines_when_rendered() {
+    let wide = 100_000;
+    for (doc, spaces) in [
+        (rblock(wide, literal("a")), wide - 1),
+        (cblock(wide, literal("a")), (wide - 1) / 2),
+    ] {
+        assert!(doc.estimated_size() < 1_000, "{}", doc.estimated_size());
+        assert_eq!(doc.render(None), format!("{}a", " ".repeat(spaces)));
+        assert_eq!(doc.offset(), wide);
+    }
+}
+
 /// Expected values from `pandoc.layout` in <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
 #[test]
 fn before_non_blank_looks_at_blocks_and_fills() {

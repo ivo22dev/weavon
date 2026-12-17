@@ -547,6 +547,46 @@ mod tests {
         .exec()
     }
 
+    /// I-LAYOUT-04 and I-LAYOUT-05. A column wraps as a Haskell `Int`
+    /// does, and a block of any width has no padding until it is rendered.
+    /// Expected values from `pandoc.layout` in
+    /// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
+    #[test]
+    fn columns_wrap_and_wide_blocks_have_no_padding() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.set_app_data(LiveBytes {
+            used: Rc::default(),
+            limit: 256 << 10,
+        });
+        crate::module::install(&lua, 128)?;
+        lua.load(
+            r#"
+            local L, M, N = pandoc.layout, math.maxinteger, math.mininteger
+            local wide = L.lblock(L.literal(''), M)
+            local two = wide .. wide .. L.literal('c')
+            local cases = {
+              {L.offset(wide), M},
+              {L.update_column(two, 0), -1},
+              {L.offset(two), 0},
+              {L.min_offset(two), 0},
+              {L.height(two), 1},
+              {L.update_column(L.literal('abc'), M), N + 2},
+              {L.update_column(L.literal('abc'), -10), -7},
+              {L.update_column(L.nest(L.literal('abc'), 2), -10), 5},
+              {L.offset(L.rblock(L.literal('a'), M)), M},
+              {L.update_column(L.rblock(L.literal('a'), M), 0), M},
+              {L.update_column(L.cblock(L.literal('ab'), M), 5), N + 4},
+              {#L.render(L.rblock(L.literal('a'), 100000)), 100000},
+              {L.render(L.rblock(L.literal('a'), -3)), 'a'},
+            }
+            for index, case in ipairs(cases) do
+              assert(case[1] == case[2], index .. ': ' .. tostring(case[1]))
+            end
+            "#,
+        )
+        .exec()
+    }
+
     #[test]
     fn collection_keeps_charging_live_documents() -> mlua::Result<()> {
         let lua = Lua::new();
