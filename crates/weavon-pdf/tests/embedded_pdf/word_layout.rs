@@ -3,10 +3,10 @@ use std::sync::Arc;
 use weavon_scene::tree::{PandocCell, Slot, TreePath};
 use weavon_scene::{
     self as scene, Align, Attach, Border, BreakKind, Color, ColorRef, DocSettings, Family,
-    FieldKind, FontFace, Indent, LabelSuffix, Length, LevelDef, ListDef, ListInstance, ListLevel,
-    ListMark, ListRef, NonEmpty, Orientation, PageMargins, PageSetup, PageSize, ParaFormat,
-    ParaPiece, Paragraph, PositiveLength, Run, RunFormat, RunKind, SceneBuilder, SceneDoc, Section,
-    SectionKind, Shading, SignedLength, Space, WordSection,
+    FieldKind, FontFace, Indent, LabelSuffix, Length, LevelDef, LineSpacing, ListDef, ListInstance,
+    ListLevel, ListMark, ListRef, NonEmpty, Orientation, PageMargins, PageSetup, PageSize,
+    ParaFormat, ParaPiece, Paragraph, PositiveLength, Run, RunFormat, RunKind, SceneBuilder,
+    SceneDoc, Section, SectionKind, Shading, SignedLength, Space, WordSection,
 };
 
 use super::*;
@@ -859,5 +859,74 @@ fn a_word_heading_draws_its_fill_and_borders_at_its_indent() {
         stroked_lines(&body, "0 0 1").len(),
         2,
         "a line at each side"
+    );
+}
+
+#[test]
+fn a_word_cell_gives_each_paragraph_its_spacing_alignment_and_line_height() {
+    let table = table_of(
+        vec![vec![para("H1")], vec![para("H2")]],
+        vec![vec![vec![para("Mid"), para("Mid")], vec![para("Other")]]],
+    );
+    let reader_doc = doc(&[], vec![table]);
+    let render = |formats: bool| {
+        let mut b = SceneBuilder::new(Family::Docx, DocSettings::default(), 1 << 24);
+        let mut cells = Vec::new();
+        for word in 0..4 {
+            let mut cell = scene::Cell::new(word / 2, word % 2);
+            if word == 2 {
+                cell.format.shading = Some(shading(Color::rgb(255, 255, 0)));
+            }
+            cells.push(cell);
+        }
+        let grid = vec![Length::twips(1800); 2];
+        let rows = vec![scene::Row::default(); 2];
+        let table = scene::Table::new(grid, rows, cells, scene::TableFormat::default()).unwrap();
+        let body = b.body();
+        let (table, stories) = b.table(body, table).unwrap();
+        let path = TreePath::top(0);
+        b.attach(path.clone(), Attach::Table { table }).unwrap();
+        for word in 0..4 {
+            let cell = PandocCell::new(word / 2, word % 2);
+            b.attach_cell(path.clone(), cell, word).unwrap();
+        }
+        let spacing = [(Align::Center, 0, 240), (Align::End, 120, 0)];
+        for (index, (align, before, after)) in (0..).zip(spacing).filter(|_| formats) {
+            let mut format = ParaFormat::default();
+            format.line = LineSpacing::Exact { length: twips(400) };
+            format.align = align;
+            format.space_before = Space::Abs {
+                length: Length::twips(before),
+            };
+            format.space_after = Space::Abs {
+                length: Length::twips(after),
+            };
+            let run = b.current_defaults().run;
+            let mut para = Paragraph::new(b.para_format(format).unwrap(), run);
+            para.runs = vec![Run::new(RunKind::Text { text: "Mid".into() }, run)];
+            let para = b.para(stories[2], para).unwrap();
+            let pieces = NonEmpty::one(ParaPiece::new(para, 0..1));
+            let cell = path.clone().child(Slot::Cell { row: 1, col: 0 }, index);
+            b.attach(cell, Attach::Paras { pieces }).unwrap();
+        }
+        let pdf = render_word(&reader_doc, Some(end_scene(b, &reader_doc)));
+        check_structure(&pdf);
+        pdf
+    };
+    let pdf = render(true);
+    let origins = text_origins(&pdf);
+    let [(centre, first), (end, second)] = [origins[2], origins[3]];
+    assert_near([first - second], [20.0 + 12.0 + 6.0]);
+    assert_near([end - 72.0], [2.0 * (centre - 72.0)]);
+    assert!(centre > 72.0, "the first paragraph is in the centre");
+    let [[x, _, w, h]] = filled_rects(&text(&pdf), "1 1 0")[..] else {
+        panic!("one fill");
+    };
+    assert_near([x, w, h], [72.0, 90.0, 20.0 + 12.0 + 6.0 + 20.0]);
+    let other = |pdf: &[u8]| origin_of(&content_streams(pdf)[0], "Other");
+    assert_eq!(
+        other(&pdf),
+        other(&render(false)),
+        "the other cell keeps its place"
     );
 }
