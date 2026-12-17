@@ -406,6 +406,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "weavon-plugin-exports"
+version = "0.1.0"
+dependencies = [
+ "weavon-archive",
+ "weavon-ast",
+ "weavon-plugin-kit",
+ "weavon-plugin-sdk",
+]
+
+[[package]]
 name = "weavon-plugin-iwork"
 version = "0.1.0"
 dependencies = [
@@ -421,6 +431,7 @@ dependencies = [
 name = "weavon-plugin-kit"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "weavon-archive",
  "weavon-ast",
  "weavon-core",

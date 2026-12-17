@@ -1,18 +1,20 @@
-//! The parts that the Weavon plugins share: a Pandoc JSON writer that writes
-//! each block when it ends ([`doc`]), a bounded XML parse ([`xml`]), and a
-//! converter from XML elements to Pandoc blocks with a table of element
-//! roles ([`markup`]).
+//! The parts that the Weavon plugins share. These are a Pandoc JSON writer
+//! that writes each block when it ends ([`doc`]), a bounded XML parse ([`xml`]), a ZIP
+//! reader that reads entries at their offsets ([`zip`]), and a converter from
+//! XML elements to Pandoc blocks with a table of element roles ([`markup`]).
 //!
 //! The feature `testing` adds the module `testing`, the helpers of the host
 //! tests and the WebAssembly tests of a plugin.
 
 #![forbid(unsafe_code)]
 
+mod charset;
 pub mod doc;
 pub mod markup;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod xml;
+pub mod zip;
 
 use weavon_plugin_sdk::{Error, Failure, Input};
 

@@ -1,6 +1,6 @@
 [package]
 name = "weavon-plugin-kit"
-description = "Output, XML, and markup parts that the Weavon plugins share"
+description = "Output, XML, ZIP, and markup parts that the Weavon plugins share"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,7 @@ publish.workspace = true
 weavon-plugin-sdk = { workspace = true }
 weavon-archive = { workspace = true }
 weavon-ast = { workspace = true }
+flate2 = { workspace = true }
 weavon-core = { workspace = true, optional = true }
 weavon-wasm-filter = { workspace = true, optional = true }
 
