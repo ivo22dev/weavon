@@ -1,4 +1,3 @@
-//! The blank lines and the `..` comments between blocks in the writer.
 //! Pandoc 3.14 gave each expected text.
 
 use weavon_ast::{Block, Format, Inline};

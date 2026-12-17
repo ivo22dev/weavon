@@ -26,17 +26,11 @@ struct Writer<'a> {
     style: Style,
 }
 
-/// How the writer writes emphasis and images in inline text.
 #[derive(Clone, Copy, PartialEq)]
 enum Style {
-    /// Emphasis gets its marks, and an image is a substitution.
     Marked,
-    /// Emphasis loses its marks, and an image is a substitution. The text of
-    /// a link has this style.
-    Label,
-    /// Emphasis loses its marks, and an image gives its text. Emphasized text
-    /// and the name of an image have this style.
-    Plain,
+    Unmarked,
+    TextOnly,
 }
 
 #[derive(PartialEq)]

@@ -1,5 +1,4 @@
-//! The text of links and images in the writer. Pandoc 3.14 gave each
-//! expected text.
+//! Pandoc 3.14 gave each expected text.
 
 use weavon_ast::{Attr, Block, Inline, Target};
 use weavon_core::WriterOptions;

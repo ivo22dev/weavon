@@ -537,9 +537,7 @@ mod tests {
         .exec()
     }
 
-    /// I-LAYOUT-04 and I-LAYOUT-05. A column wraps as a Haskell `Int`
-    /// does, and a block of any width has no padding until it is rendered.
-    /// Expected values from `pandoc.layout` in
+    /// I-LAYOUT-04 and I-LAYOUT-05. Expected values from `pandoc.layout` in
     /// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
     #[test]
     fn columns_wrap_and_wide_blocks_have_no_padding() -> mlua::Result<()> {

@@ -1,5 +1,4 @@
-//! The `RFC` and `PEP` roles in the reader. Pandoc 3.14 gave each
-//! expected link.
+//! Pandoc 3.14 gave each expected link.
 
 use weavon_ast::{Attr, Block, Inline, Target};
 use weavon_core::{Context, PureHost};

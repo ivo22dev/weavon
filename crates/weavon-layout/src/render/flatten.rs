@@ -75,7 +75,7 @@ impl<'a> Flat<'a> {
                     *width > 0
                         && lines
                             .iter()
-                            .all(|(left, line)| *left > 0 || line_starts_blank(line))
+                            .all(|line| line.spaces > 0 || line_starts_blank(&line.line))
                 }
                 Flat::VFill(width, text) => *width > 0 && text_starts_blank(text),
                 Flat::Prefixed(prefixed) => match prefixed.1.first() {

@@ -217,7 +217,7 @@ impl Writer<'_> {
             {
                 let style = match self.style {
                     Style::Marked => Style::Marked,
-                    Style::Label | Style::Plain => Style::Plain,
+                    Style::Unmarked | Style::TextOnly => Style::TextOnly,
                 };
                 self.styled_inlines(style, ils, depth)?
             }
@@ -295,7 +295,7 @@ impl Writer<'_> {
                     self.link(label, target, depth)?
                 }
             }
-            Inline::Image(b) if self.style == Style::Plain => self.inlines(&b.1, depth)?,
+            Inline::Image(b) if self.style == Style::TextOnly => self.inlines(&b.1, depth)?,
             Inline::Image(b) => {
                 let (a, label, target) = &**b;
                 self.image(a, label, target, None, depth)?
@@ -402,7 +402,7 @@ impl Writer<'_> {
                         && !trail_soft
                         && ends(&body_slice[body_slice.len() - 1])
                             .is_none_or(|c| !(c.is_whitespace() || "-:/<([{\"'".contains(c)));
-                    let mut inner = self.styled_inlines(Style::Plain, body_slice, depth)?;
+                    let mut inner = self.styled_inlines(Style::TextOnly, body_slice, depth)?;
                     if inner_lead_esc {
                         inner = literal("\\ ") + inner;
                     }
@@ -442,7 +442,7 @@ impl Writer<'_> {
     fn link(&mut self, label: &[Inline], target: &Target, depth: usize) -> Result<Doc> {
         self.check_depth(depth)?;
         let plain = stringify(label);
-        let (_, text, _) = split_edges(self.styled_inlines(Style::Label, label, depth)?);
+        let (_, text, _) = split_edges(self.styled_inlines(Style::Unmarked, label, depth)?);
         let url = &target.url;
         if let Some(text) = super::uri::bare_link(label, url) {
             return Ok(literal(text));
@@ -484,7 +484,7 @@ impl Writer<'_> {
             target: link.map(str::to_owned),
         };
         let slot = self.images.len();
-        let (_, mut text, _) = split_edges(self.styled_inlines(Style::Plain, label, depth)?);
+        let (_, mut text, _) = split_edges(self.styled_inlines(Style::TextOnly, label, depth)?);
         let mut name = text.render(None);
         let generated = name.is_empty()
             || self

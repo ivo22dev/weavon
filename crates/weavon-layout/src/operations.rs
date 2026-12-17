@@ -171,7 +171,7 @@ impl Doc {
                 }
                 Node::Block(_, lines) => lines
                     .iter()
-                    .flat_map(|(_, line)| line)
+                    .flat_map(|line| &line.line)
                     .fold(0usize, |bytes, attr| {
                         bytes
                             .saturating_add(std::mem::size_of::<render::Attr>())
@@ -255,15 +255,16 @@ impl Doc {
                 *width,
                 lines
                     .iter()
-                    .map(|(left, line)| {
-                        let line = line
+                    .map(|line| BlockLine {
+                        spaces: line.spaces,
+                        line: line
+                            .line
                             .iter()
                             .map(|attr| render::Attr {
                                 text: f(&attr.text),
                                 ..attr.clone()
                             })
-                            .collect();
-                        (*left, line)
+                            .collect(),
                     })
                     .collect(),
             ),
@@ -837,7 +838,10 @@ fn block(
     };
     let lines = render::chop(wrap, output, max_lines)?
         .into_iter()
-        .map(|line| (align(requested, &line).max(0), line))
+        .map(|line| BlockLine {
+            spaces: align(requested, &line).max(0),
+            line,
+        })
         .collect();
     Some(Doc(Node::Block(wrap, lines)))
 }

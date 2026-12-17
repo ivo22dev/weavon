@@ -1,5 +1,5 @@
-//! The `date` directive. Pandoc 3.14 gave each expected text with
-//! `SOURCE_DATE_EPOCH` set, or from the clock of one run for the fractions.
+//! Pandoc 3.14 gave each expected text with `SOURCE_DATE_EPOCH` set, or
+//! from the clock of one run for the fractions.
 
 use weavon_ast::{Block, Inline};
 use weavon_core::{Context, Host, Text, Timestamp};
@@ -37,8 +37,6 @@ fn text(inlines: &[Inline]) -> String {
         .collect()
 }
 
-/// Reads one `date` substitution for each pattern, each in a paragraph
-/// `N [|sN|]`, and gives the text between the brackets.
 fn dates(patterns: &[&str], clock: Clock) -> Vec<String> {
     let mut input = String::new();
     for (n, pattern) in patterns.iter().enumerate() {

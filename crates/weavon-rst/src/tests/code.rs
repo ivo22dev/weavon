@@ -1,5 +1,4 @@
-//! Inline code and interpreted text in the writer. Pandoc 3.14 gave each
-//! expected text.
+//! Pandoc 3.14 gave each expected text.
 
 use weavon_ast::{Attr, Block, Inline};
 use weavon_core::WriterOptions;

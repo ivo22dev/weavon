@@ -4,31 +4,27 @@
 use weavon_core::Context;
 use weavon_core::shared::{civil_date, str_from, str_to};
 
-/// A time in UTC.
 pub(super) struct Time {
-    /// The seconds since 1970-01-01 00:00:00.
-    seconds: i64,
-    /// The picoseconds in the second.
+    unix_seconds: i64,
     picoseconds: u64,
 }
 
 impl Time {
-    /// Returns the time of `SOURCE_DATE_EPOCH`, else the time of the clock.
     pub(super) fn now(context: &mut Context) -> Self {
         let epoch = context.source_date_epoch().or_else(|| {
             let compat = context.compat_mode().is_compat();
             let variable = compat.then(|| context.host().environment_variable("SOURCE_DATE_EPOCH"));
             variable.flatten().and_then(|text| read_integer(&text))
         });
-        if let Some(seconds) = epoch {
+        if let Some(unix_seconds) = epoch {
             return Time {
-                seconds,
+                unix_seconds,
                 picoseconds: 0,
             };
         }
         let now = context.host().current_time();
         Time {
-            seconds: now.unix_seconds,
+            unix_seconds: now.unix_seconds,
             picoseconds: u64::from(now.nanoseconds) * 1000,
         }
     }
@@ -65,8 +61,6 @@ fn read_integer(text: &str) -> Option<i64> {
     }
 }
 
-/// Formats `time` with the `%` directives of `pattern`. Returns `None` when
-/// the text is longer than `limit` bytes.
 pub(super) fn format(pattern: &str, time: &Time, limit: usize) -> Option<String> {
     let fields = Fields::new(time);
     let mut out = String::new();
@@ -93,40 +87,31 @@ pub(super) fn format(pattern: &str, time: &Time, limit: usize) -> Option<String>
     }
 }
 
-/// The one flag that can follow the `%` of a directive.
 #[derive(Clone, Copy, PartialEq)]
 enum Modifier {
     None,
-    /// `-` gives no padding. A width pads with spaces.
     NoPad,
-    /// `_` or `0` pads with this character.
     Pad(char),
-    /// `^` gives upper case.
     Upper,
-    /// `#` gives lower case.
     Lower,
 }
 
-/// The flags between `%` and the letter of a directive, in this order.
 struct Flags {
     modifier: Modifier,
     width: Option<usize>,
-    /// `E` gives the form `+HH:MM` of `%z`.
-    alternate: bool,
+    zone_colon: bool,
 }
 
 const NO_FLAGS: Flags = Flags {
     modifier: Modifier::None,
     width: None,
-    alternate: false,
+    zone_colon: false,
 };
 
 impl Flags {
-    /// Reads the flags and the letter after a `%`, and gives the text after
-    /// the letter. Returns `None` when the text ends before the letter.
     fn parse(text: &str) -> Option<(Flags, char, &str)> {
         let mut rest = text;
-        let modifier = match first(&mut rest, |ch| matches!(ch, '-' | '_' | '0' | '^' | '#')) {
+        let modifier = match take_if(&mut rest, |ch| matches!(ch, '-' | '_' | '0' | '^' | '#')) {
             Some('-') => Modifier::NoPad,
             Some('_') => Modifier::Pad(' '),
             Some('0') => Modifier::Pad('0'),
@@ -135,23 +120,28 @@ impl Flags {
             None => Modifier::None,
         };
         let mut width = None;
-        while let Some(digit) = first(&mut rest, |ch| ch.is_ascii_digit()) {
+        while let Some(digit) = take_if(&mut rest, |ch| ch.is_ascii_digit()) {
             let value = width.unwrap_or(0_usize).saturating_mul(10);
             width = Some(value.saturating_add(digit.to_digit(10).unwrap_or(0) as usize));
         }
-        let alternate = first(&mut rest, |ch| ch == 'E').is_some();
-        let letter = first(&mut rest, |_| true)?;
+        let zone_colon = take_if(&mut rest, |ch| ch == 'E').is_some();
+        let letter = take_if(&mut rest, |_| true)?;
         let flags = Flags {
             modifier,
             width,
-            alternate,
+            zone_colon,
         };
         Some((flags, letter, rest))
     }
 
-    /// Writes the sign of `value` and its digits, padded to the width. With
-    /// no `-` flag, a width less than the default width gives the default.
-    fn number(&self, out: &mut String, value: i64, width: usize, fill: Fill) {
+    /// As in `formatTime`, a width less than the default width gives the
+    /// default width, except with the `-` flag.
+    fn number(&self, out: &mut String, number: Numeric) {
+        let Numeric {
+            value,
+            default_width: width,
+            fill,
+        } = number;
         let (pad, least) = match (self.modifier, fill) {
             (Modifier::NoPad, _) => (' ', 0),
             (Modifier::Pad(pad), _) => (pad, width),
@@ -168,8 +158,6 @@ impl Flags {
         out.push_str(&digits);
     }
 
-    /// Writes `text` in the case of the flags, padded on the left to the
-    /// width.
     fn text(&self, out: &mut String, text: &str) {
         let pad = if self.modifier == Modifier::Pad('0') {
             '0'
@@ -185,8 +173,7 @@ impl Flags {
         }
     }
 
-    /// Writes the digits of the fraction of the second with no zeros at the
-    /// end. The width cuts or pads them on the right.
+    /// As in `formatTime`, the width cuts or pads the digits on the right.
     fn fraction(&self, out: &mut String, picoseconds: u64, point: bool) {
         let all = crate::u64_str(picoseconds % 1_000_000_000_000 + 1_000_000_000_000);
         let digits = str_from(&all, 1).trim_end_matches('0');
@@ -205,20 +192,33 @@ impl Flags {
     }
 }
 
-/// Moves past the first character of `rest` when `accept` takes it.
-fn first(rest: &mut &str, accept: impl Fn(char) -> bool) -> Option<char> {
+fn take_if(rest: &mut &str, accept: impl Fn(char) -> bool) -> Option<char> {
     let ch = rest.chars().next().filter(|&ch| accept(ch))?;
     *rest = str_from(rest, ch.len_utf8());
     Some(ch)
 }
 
-/// The default padding of a number.
 #[derive(Clone, Copy)]
 enum Fill {
     Zeros,
     Spaces,
-    /// No padding. A width or a `_` or `0` flag pads it.
     Unpadded,
+}
+
+struct Numeric {
+    value: i64,
+    default_width: usize,
+    fill: Fill,
+}
+
+impl Numeric {
+    fn zero(default_width: usize) -> Self {
+        Numeric {
+            value: 0,
+            default_width,
+            fill: Fill::Zeros,
+        }
+    }
 }
 
 const DAYS: [&str; 7] = [
@@ -230,6 +230,8 @@ const DAYS: [&str; 7] = [
     "Friday",
     "Saturday",
 ];
+
+const EPOCH_WEEK_DAY: usize = 4;
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -246,38 +248,30 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 
-/// The days before the first day of each month in a year that is not a leap
-/// year.
 const MONTH_STARTS: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 
 struct Fields {
-    seconds: i64,
+    unix_seconds: i64,
     picoseconds: u64,
     year: i64,
-    /// 1 to 12.
     month: usize,
     day: i64,
-    /// 1 to 366.
     year_day: i64,
-    /// 0 for Sunday to 6.
     week_day: usize,
-    /// The seconds since midnight.
-    clock: i64,
-    /// The year and the week of the ISO 8601 week date.
+    day_seconds: i64,
     iso_year: i64,
     iso_week: i64,
 }
 
 impl Fields {
     fn new(time: &Time) -> Self {
-        let days = time.seconds.div_euclid(86_400);
+        let days = time.unix_seconds.div_euclid(86_400);
         let (year, month, day) = civil_date(days);
         let month = usize::from(month).clamp(1, 12);
         let day = i64::from(day);
         let leap_day = i64::from(month > 2 && is_leap(year));
         let year_day = MONTH_STARTS[month - 1] + day + leap_day;
-        // 1970-01-01 was a Thursday.
-        let week_day = (days.rem_euclid(7) as usize + 4) % 7;
+        let week_day = (days.rem_euclid(7) as usize + EPOCH_WEEK_DAY) % 7;
         let iso_day = (week_day + 6) % 7 + 1;
         let week = (year_day - iso_day as i64 + 10) / 7;
         let (iso_year, iso_week) = if week < 1 {
@@ -288,14 +282,14 @@ impl Fields {
             (year, week)
         };
         Fields {
-            seconds: time.seconds,
+            unix_seconds: time.unix_seconds,
             picoseconds: time.picoseconds,
             year,
             month,
             day,
             year_day,
             week_day,
-            clock: time.seconds.rem_euclid(86_400),
+            day_seconds: time.unix_seconds.rem_euclid(86_400),
             iso_year,
             iso_week,
         }
@@ -324,7 +318,7 @@ impl Fields {
     }
 
     fn write_field(&self, out: &mut String, flags: &Flags, letter: char) {
-        let hour = self.clock / 3600;
+        let hour = self.day_seconds / 3600;
         let pm = hour >= 12;
         let text = match letter {
             'a' => str_to(DAYS[self.week_day], 3),
@@ -340,8 +334,8 @@ impl Fields {
             'q' | 'Q' => return flags.fraction(out, self.picoseconds, letter == 'Q'),
             'z' => return self.write_zone(out, flags),
             _ => {
-                if let Some((value, width, fill)) = self.number(letter) {
-                    flags.number(out, value, width, fill);
+                if let Some(number) = self.number(letter) {
+                    flags.number(out, number);
                 }
                 return;
             }
@@ -349,29 +343,26 @@ impl Fields {
         flags.text(out, text);
     }
 
-    /// Writes `+0000`, or `+00:00` with the `E` flag.
     fn write_zone(&self, out: &mut String, flags: &Flags) {
         out.push('+');
-        if flags.alternate {
+        if flags.zone_colon {
             let hours = Flags {
                 width: flags.width.map(|width| width.saturating_sub(3)),
                 ..*flags
             };
-            hours.number(out, 0, 2, Fill::Zeros);
+            hours.number(out, Numeric::zero(2));
             out.push_str(":00");
         } else {
-            flags.number(out, 0, 4, Fill::Zeros);
+            flags.number(out, Numeric::zero(4));
         }
     }
 
-    /// Returns the value, the default width and the default padding of a
-    /// numeric directive.
-    fn number(&self, letter: char) -> Option<(i64, usize, Fill)> {
-        let hour = self.clock / 3600;
+    fn number(&self, letter: char) -> Option<Numeric> {
+        let hour = self.day_seconds / 3600;
         let hour12 = (hour + 11) % 12 + 1;
         let week_day = self.week_day as i64;
         let monday_week_day = (week_day + 6) % 7;
-        Some(match letter {
+        let (value, default_width, fill) = match letter {
             'C' => (self.year.div_euclid(100), 2, Fill::Unpadded),
             'd' => (self.day, 2, Fill::Zeros),
             'e' => (self.day, 2, Fill::Spaces),
@@ -384,9 +375,9 @@ impl Fields {
             'k' => (hour, 2, Fill::Spaces),
             'l' => (hour12, 2, Fill::Spaces),
             'm' => (self.month as i64, 2, Fill::Zeros),
-            'M' => (self.clock / 60 % 60, 2, Fill::Zeros),
-            's' => (self.seconds, 1, Fill::Unpadded),
-            'S' => (self.clock % 60, 2, Fill::Zeros),
+            'M' => (self.day_seconds / 60 % 60, 2, Fill::Zeros),
+            's' => (self.unix_seconds, 1, Fill::Unpadded),
+            'S' => (self.day_seconds % 60, 2, Fill::Zeros),
             'u' => (monday_week_day + 1, 1, Fill::Zeros),
             'U' => ((self.year_day + 6 - week_day) / 7, 2, Fill::Zeros),
             'V' => (self.iso_week, 2, Fill::Zeros),
@@ -395,6 +386,11 @@ impl Fields {
             'y' => (self.year.rem_euclid(100), 2, Fill::Zeros),
             'Y' => (self.year, 4, Fill::Unpadded),
             _ => return None,
+        };
+        Some(Numeric {
+            value,
+            default_width,
+            fill,
         })
     }
 }
@@ -403,7 +399,6 @@ fn is_leap(year: i64) -> bool {
     year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }
 
-/// Returns 53 when the ISO 8601 week-numbering year has 53 weeks, else 52.
 fn iso_weeks(year: i64) -> i64 {
     let jan_1 = |year: i64| {
         let before = year - 1;

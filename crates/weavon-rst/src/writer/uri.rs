@@ -1,10 +1,5 @@
-//! The test that decides when the writer writes a link as a bare URL.
-
 use weavon_ast::Inline;
 
-/// Returns the text that Pandoc 3.14 writes for a link with a bare URL. The
-/// label must be one `Str` that is the URL, or the address of a `mailto:`
-/// URL, and the URL must be a URI with a known scheme.
 pub(super) fn bare_link<'a>(label: &'a [Inline], url: &str) -> Option<&'a str> {
     let text = sole_text(label)?;
     let same = match url.strip_prefix("mailto:") {
@@ -14,8 +9,6 @@ pub(super) fn bare_link<'a>(label: &'a [Inline], url: &str) -> Option<&'a str> {
     (same && is_uri(url)).then_some(text)
 }
 
-/// Returns the text of the one `Str` in `label`. Emphasis, a citation, spaces,
-/// and empty text around it do not count.
 fn sole_text(label: &[Inline]) -> Option<&str> {
     let mut found = None;
     for inline in label {
@@ -40,8 +33,7 @@ fn sole_text(label: &[Inline]) -> Option<&str> {
     found
 }
 
-/// Returns `true` when `url` is a URI with a known scheme. The host is a
-/// name, never an IP literal.
+/// The host is a name, never an IP literal.
 fn is_uri(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once(':') else {
         return false;
@@ -69,8 +61,10 @@ fn is_uri(url: &str) -> bool {
         && uri_text(fragment, ":@/?")
 }
 
-/// Returns `true` when `text` has only unreserved characters, percent codes,
-/// the sub-delimiters of RFC 3986, and the characters of `extra`.
+const UNRESERVED_MARKS: &str = "-._~";
+
+const SUB_DELIMITERS: &str = "!$&'()*+,;=";
+
 fn uri_text(text: &str, extra: &str) -> bool {
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
@@ -80,7 +74,8 @@ fn uri_text(text: &str, extra: &str) -> bool {
         } else {
             c.is_ascii_alphanumeric()
                 || !c.is_ascii()
-                || "-._~!$&'()*+,;=".contains(c)
+                || UNRESERVED_MARKS.contains(c)
+                || SUB_DELIMITERS.contains(c)
                 || extra.contains(c)
         };
         if !valid {

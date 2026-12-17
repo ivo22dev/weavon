@@ -1,27 +1,18 @@
-//! The `Debug` text of a document.
-
 use std::fmt::{Debug, Formatter, Result};
 
 use crate::render::Attr;
 use crate::style::{Font, StyleReq};
 use crate::{Doc, Node, items, steps};
 
-/// One step of the `Debug` text.
 enum Out<'a> {
     Doc(&'a Doc),
-    /// A number, a string, or a name without fields. The formatter of the
-    /// caller writes it on one line with its flags.
     Value(&'a dyn Debug),
-    /// Text that the flags do not change.
     Text(&'static str),
     Open(&'static str),
     Close(&'static str),
-    /// The space inside the braces of a struct on one line.
-    Space,
+    PlainSpace,
     Start,
-    End {
-        last: bool,
-    },
+    End { last: bool },
 }
 
 /// Gives the text that `#[derive(Debug)]` gives for the flat list of items
@@ -36,15 +27,7 @@ impl Debug for Doc {
         while let Some(out) = work.pop() {
             steps::count(1);
             match out {
-                Out::Doc(doc) => {
-                    let (name, fields) = fields(doc);
-                    let node = if fields.is_empty() {
-                        vec![Out::Text(name)]
-                    } else {
-                        group(name, ")", fields)
-                    };
-                    work.extend(group("Doc(", ")", vec![node]).into_iter().rev());
-                }
+                Out::Doc(doc) => work.extend(group("Doc(", ")", vec![node(doc)]).into_iter().rev()),
                 Out::Value(value) => value.fmt(f)?,
                 Out::Text(text) => f.write_str(text)?,
                 Out::Open(name) => {
@@ -61,7 +44,7 @@ impl Debug for Doc {
                     }
                     f.write_str(bracket)?;
                 }
-                Out::Space => {
+                Out::PlainSpace => {
                     if !alternate {
                         f.write_str(" ")?;
                     }
@@ -84,31 +67,39 @@ impl Debug for Doc {
     }
 }
 
-/// The name of the node of `doc` and its fields. A node without fields
-/// has a name without a parenthesis.
-fn fields(doc: &Doc) -> (&'static str, Vec<Vec<Out<'_>>>) {
+fn node(doc: &Doc) -> Vec<Out<'_>> {
     let inner = |doc| vec![Out::Doc(doc)];
     match &doc.0 {
-        Node::Empty => ("Empty", Vec::new()),
-        Node::BreakingSpace => ("BreakingSpace", Vec::new()),
-        Node::CarriageReturn => ("CarriageReturn", Vec::new()),
-        Node::NewLine => ("NewLine", Vec::new()),
-        Node::Text(width, text) => ("Text(", vec![value(width), value(text)]),
-        Node::VFill(width, text) => ("VFill(", vec![value(width), value(text)]),
-        Node::AfterBreak(text) => ("AfterBreak(", vec![value(text)]),
-        Node::BlankLines(count) => ("BlankLines(", vec![value(count)]),
+        Node::Empty => vec![Out::Text("Empty")],
+        Node::BreakingSpace => vec![Out::Text("BreakingSpace")],
+        Node::CarriageReturn => vec![Out::Text("CarriageReturn")],
+        Node::NewLine => vec![Out::Text("NewLine")],
+        Node::Text(width, text) => group("Text(", ")", vec![value(width), value(text)]),
+        Node::VFill(width, text) => group("VFill(", ")", vec![value(width), value(text)]),
+        Node::AfterBreak(text) => group("AfterBreak(", ")", vec![value(text)]),
+        Node::BlankLines(count) => group("BlankLines(", ")", vec![value(count)]),
         Node::Block(width, lines) => {
-            let lines = lines.iter().map(|(spaces, line)| {
-                group("(", ")", vec![value(spaces), list(line.iter().map(attr))])
+            let lines = lines.iter().map(|line| {
+                record(
+                    "BlockLine {",
+                    vec![
+                        ("spaces: ", value(&line.spaces)),
+                        ("line: ", list(line.line.iter().map(attr))),
+                    ],
+                )
             });
-            ("Block(", vec![value(width), list(lines)])
+            group("Block(", ")", vec![value(width), list(lines)])
         }
-        Node::Concat(..) => ("Concat(", vec![list(items(doc).into_iter().map(inner))]),
-        Node::Prefixed(prefix, doc) => ("Prefixed(", vec![value(prefix), inner(doc)]),
-        Node::BeforeNonBlank(_, doc) => ("BeforeNonBlank(", vec![inner(doc)]),
-        Node::Flush(_, doc) => ("Flush(", vec![inner(doc)]),
-        Node::Styled(style, doc) => ("Styled(", vec![self::style(style), inner(doc)]),
-        Node::Linked(target, doc) => ("Linked(", vec![value(target), inner(doc)]),
+        Node::Concat(..) => group(
+            "Concat(",
+            ")",
+            vec![list(items(doc).into_iter().map(inner))],
+        ),
+        Node::Prefixed(prefix, doc) => group("Prefixed(", ")", vec![value(prefix), inner(doc)]),
+        Node::BeforeNonBlank(_, doc) => group("BeforeNonBlank(", ")", vec![inner(doc)]),
+        Node::Flush(_, doc) => group("Flush(", ")", vec![inner(doc)]),
+        Node::Styled(style, doc) => group("Styled(", ")", vec![self::style(style), inner(doc)]),
+        Node::Linked(target, doc) => group("Linked(", ")", vec![value(target), inner(doc)]),
     }
 }
 
@@ -116,8 +107,10 @@ fn value(value: &dyn Debug) -> Vec<Out<'_>> {
     vec![Out::Value(value)]
 }
 
-/// The steps of a tuple or a list with at least one field.
 fn group<'a>(open: &'static str, close: &'static str, fields: Vec<Vec<Out<'a>>>) -> Vec<Out<'a>> {
+    if fields.is_empty() {
+        return vec![Out::Text(open), Out::Text(close)];
+    }
     let count = fields.len();
     let mut out = vec![Out::Open(open)];
     for (index, field) in fields.into_iter().enumerate() {
@@ -132,12 +125,7 @@ fn group<'a>(open: &'static str, close: &'static str, fields: Vec<Vec<Out<'a>>>)
 }
 
 fn list<'a>(items: impl Iterator<Item = Vec<Out<'a>>>) -> Vec<Out<'a>> {
-    let items: Vec<_> = items.collect();
-    if items.is_empty() {
-        vec![Out::Text("[]")]
-    } else {
-        group("[", "]", items)
-    }
+    group("[", "]", items.collect())
 }
 
 fn record<'a>(name: &'static str, fields: Vec<(&'static str, Vec<Out<'a>>)>) -> Vec<Out<'a>> {
@@ -146,8 +134,8 @@ fn record<'a>(name: &'static str, fields: Vec<(&'static str, Vec<Out<'a>>)>) -> 
         .map(|(label, field)| std::iter::once(Out::Text(label)).chain(field).collect())
         .collect();
     let mut out = group(name, "}", fields);
-    out.insert(1, Out::Space);
-    out.insert(out.len() - 1, Out::Space);
+    out.insert(1, Out::PlainSpace);
+    out.insert(out.len() - 1, Out::PlainSpace);
     out
 }
 

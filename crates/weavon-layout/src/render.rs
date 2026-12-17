@@ -36,9 +36,11 @@ impl Attr {
 /// One output line of a block.
 pub(crate) type Line = Vec<Attr>;
 
-/// A line of a block and the number of spaces before it. The layout
-/// writes the spaces only when it renders the block.
-pub(crate) type BlockLine = (isize, Line);
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BlockLine {
+    pub(crate) spaces: isize,
+    pub(crate) line: Line,
+}
 
 pub(crate) fn line_length(line: &[Attr]) -> isize {
     chars_length(line.iter().flat_map(|attr| attr.text.chars()))
@@ -434,7 +436,7 @@ impl<'a> State<'a> {
                         let pad = |n| if padding { n } else { 0 };
                         lines.iter().fold(
                             pad(width.saturating_mul(missing)),
-                            |total, (left, line)| {
+                            |total, BlockLine { spaces: left, line }| {
                                 let length = left.wrapping_add(line_length(line));
                                 let spaces =
                                     usize::try_from(columns.wrapping_sub(length)).unwrap_or(0);
@@ -468,14 +470,19 @@ impl<'a> State<'a> {
                     *width,
                     lines
                         .iter()
-                        .map(|(left, text)| {
-                            let mut line = Vec::with_capacity(text.len() + 1);
-                            if *left > 0 {
-                                line.push(spaces(*left));
-                            }
-                            line.extend_from_slice(text);
-                            (line_length(&line), line)
-                        })
+                        .map(
+                            |BlockLine {
+                                 spaces: left,
+                                 line: text,
+                             }| {
+                                let mut line = Vec::with_capacity(text.len() + 1);
+                                if *left > 0 {
+                                    line.push(spaces(*left));
+                                }
+                                line.extend_from_slice(text);
+                                (line_length(&line), line)
+                            },
+                        )
                         .collect(),
                 ),
                 Flat::VFill(width, text) => {

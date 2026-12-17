@@ -137,7 +137,6 @@ pub(super) fn words(text: &str, east_asian: bool) -> Vec<Inline> {
     out
 }
 
-/// Returns the words of emphasis with no white space at the end.
 fn emphasis_words(text: &str, east_asian: bool) -> Vec<Inline> {
     let mut out = words(text, east_asian);
     while matches!(out.last(), Some(Inline::Space | Inline::SoftBreak)) {
@@ -146,8 +145,8 @@ fn emphasis_words(text: &str, east_asian: bool) -> Vec<Inline> {
     out
 }
 
-/// Adds `inline` to `out`. As in the inline builder of Pandoc, an inline joins
-/// its content to an inline of the same kind just before it.
+/// As in the inline builder of Pandoc, an inline joins its content to an
+/// inline of the same kind just before it.
 fn push_joined(out: &mut Vec<Inline>, inline: Inline) {
     let inline = match (out.last_mut(), inline) {
         (Some(Inline::Emph(last)), Inline::Emph(more))
@@ -284,7 +283,7 @@ struct ScanState<'a> {
     word: String,
     cursor: usize,
     prev: Option<char>,
-    boundary: bool,
+    markup_can_start: bool,
     role_end: usize,
     email_end_offset: usize,
     name_start: usize,
@@ -313,7 +312,7 @@ impl ScanState<'_> {
             });
         }
         self.cursor += len;
-        self.boundary = true;
+        self.markup_can_start = true;
     }
 
     #[inline(always)]
@@ -337,8 +336,7 @@ impl ScanState<'_> {
             flush(&mut self.word, &mut self.out);
             push_joined(&mut self.out, inline);
             self.cursor += len;
-            // Markup can start right after other markup.
-            self.boundary = true;
+            self.markup_can_start = true;
             return;
         } else if self.smart && rest.starts_with("...") {
             self.word.push('\u{2026}');
@@ -355,7 +353,7 @@ impl ScanState<'_> {
             });
             self.cursor = next;
         }
-        self.boundary = false;
+        self.markup_can_start = false;
     }
 
     #[inline(always)]
@@ -396,7 +394,6 @@ impl Parser<'_> {
         self.untrimmed_inlines(text.trim_matches(inline_whitespace), pos)
     }
 
-    /// Reads the inlines of all of `text`, with the white space at its ends.
     pub(super) fn untrimmed_inlines(&mut self, text: &str, pos: &SourcePos) -> Vec<Inline> {
         self.scan(text, pos, 0, text.len(), &mut |_| text.len())
     }
@@ -440,7 +437,7 @@ impl Parser<'_> {
             word: String::new(),
             cursor: 0,
             prev: None,
-            boundary: true,
+            markup_can_start: true,
             role_end: 0,
             email_end_offset: 0,
             name_start: 0,
@@ -463,7 +460,7 @@ impl Parser<'_> {
                             s.name_start = 0;
                             s.non_name_end = 0;
                         }
-                        s.boundary = true;
+                        s.markup_can_start = true;
                         s.prev = Some(' ');
                         continue;
                     }
@@ -472,15 +469,15 @@ impl Parser<'_> {
                     s.word.push(c);
                     s.cursor = next;
                 }
-                s.boundary = false;
+                s.markup_can_start = false;
             } else {
                 let mut parsed = None;
-                if (s.boundary || before(s.prev)) && c.is_ascii_alphanumeric() {
+                if (s.markup_can_start || before(s.prev)) && c.is_ascii_alphanumeric() {
                     parsed = s.standalone_uri(rest);
                 }
                 if parsed.is_none()
                     && (before(s.prev)
-                        || s.boundary
+                        || s.markup_can_start
                         || matches!(c, ':' | '|')
                         || rest.starts_with("``")
                         || c == '`' && s.prev == Some('`') && s.word.is_empty())

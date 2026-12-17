@@ -1,5 +1,4 @@
-//! Emphasis and strong emphasis in the reader. Pandoc 3.14 gave each
-//! expected document.
+//! Pandoc 3.14 gave each expected document.
 
 use weavon_ast::{Block, Inline};
 use weavon_core::{Context, PureHost};

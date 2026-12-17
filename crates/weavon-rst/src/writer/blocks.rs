@@ -50,8 +50,7 @@ impl Writer<'_> {
     ) -> Result<()> {
         self.check_depth(depth)?;
         let mut prev = None;
-        // A blank line comes before the next text that is not empty.
-        let mut blank = true;
+        let mut blank_before = true;
         let mut after_comment = false;
         let mut section_levels = Vec::new();
         for block in blocks {
@@ -76,16 +75,16 @@ impl Writer<'_> {
             if prev.is_none() && leads_with_blank(block) {
                 out.push(blankline());
             }
-            blank |= leads_with_blank(block);
+            blank_before |= leads_with_blank(block);
             if doc.is_empty() {
-                blank |= ends_with_blank(block);
+                blank_before |= ends_with_blank(block);
             } else {
-                if blank {
+                if blank_before {
                     out.push_below_blank(doc);
                 } else {
                     out.push_below(doc);
                 }
-                blank = ends_with_blank(block);
+                blank_before = ends_with_blank(block);
             }
             prev = Some(block);
         }

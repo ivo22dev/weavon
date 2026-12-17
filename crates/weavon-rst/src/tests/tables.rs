@@ -1,4 +1,3 @@
-//! The column widths of grid tables in the writer.
 //! Pandoc 3.14 gave each expected text.
 
 use weavon_ast::{Block, Cell, ColSpec, ColWidth, Inline, Row, Table, TableBody, TableHead};
@@ -33,7 +32,7 @@ fn table() -> Vec<Block> {
         ..Default::default()
     };
     vec![Block::Table(Box::new(Table {
-        col_specs: vec![column.clone(), column],
+        col_specs: vec![column, column],
         head: TableHead {
             rows: vec![row(vec![cell(&["a"]), cell(&["b"])])],
             ..Default::default()

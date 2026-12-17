@@ -934,7 +934,7 @@ impl Parser<'_> {
             pattern
         };
         let time = date::Time::now(self.context);
-        date::format(pattern, &time, self.substitution_budget()).ok_or_else(|| {
+        date::format(pattern, &time, self.substitution_byte_budget()).ok_or_else(|| {
             crate::BoxError::from(crate::parse_err(
                 "The text of a date directive exceeds the byte limit.",
             ))

@@ -430,9 +430,8 @@ fn offset_ignores_before_non_blank_at_end_of_nested_content() {
     assert_eq!((flushed.offset(), flushed.update_column(0)), (2, 2));
 }
 
-/// I-LAYOUT-04: the column wraps as a Haskell `Int` does. Expected values
-/// from `pandoc.layout` in <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
-/// The `usize` column gives 0 for a negative column.
+/// I-LAYOUT-04. Expected values from `pandoc.layout` in
+/// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
 #[test]
 fn columns_wrap_as_in_pandoc() {
     let max = isize::MAX.unsigned_abs();
@@ -458,9 +457,8 @@ fn columns_wrap_as_in_pandoc() {
     assert_eq!(rblock(usize::MAX, literal("a")).offset(), max);
 }
 
-/// I-LAYOUT-05: a block keeps the count of the spaces before each line,
-/// and the layout writes them only when it renders the block. Rendered
-/// lengths from `pandoc.layout` in <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
+/// I-LAYOUT-05. Rendered lengths from `pandoc.layout` in
+/// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
 #[test]
 fn blocks_pad_their_lines_when_rendered() {
     let wide = 100_000;
@@ -701,8 +699,6 @@ fn debug_text_matches_main() {
     );
 }
 
-/// The `Debug` text that `std` builds for the flat list of items. The
-/// builders give each field the flags of the caller.
 struct Derived<'a>(&'a Doc);
 
 struct Concat<'a>(Vec<Derived<'a>>);
@@ -751,8 +747,7 @@ impl std::fmt::Debug for Shelled<'_> {
     }
 }
 
-/// I-LAYOUT-06: each number and string of the `Debug` text gets the flags
-/// of the caller, as in the text of `#[derive(Debug)]`.
+/// I-LAYOUT-06.
 #[test]
 fn debug_text_keeps_the_flags_of_the_caller() {
     assert_eq!(format!("{:+?}", blanklines(0)), "Doc(BlankLines(+0))");
