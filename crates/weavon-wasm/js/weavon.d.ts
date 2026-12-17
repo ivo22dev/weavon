@@ -14,12 +14,12 @@ export declare const ResultCode: Readonly<{
 /** One of the `ResultCode` values. */
 export type ResultCodeValue = (typeof ResultCode)[keyof typeof ResultCode];
 
-/** The largest single input document plus media in bytes (16 MiB). */
+/** The largest single input document plus media in bytes (128 MiB). */
 export declare const MAX_INPUT_BYTES: number;
 
 /**
  * The largest serialized request buffer in bytes that the module allocates
- * (32 MiB, covering base64 expansion or two 16 MiB diff inputs).
+ * (256 MiB, covering base64 expansion or two 128 MiB diff inputs).
  */
 export declare const MAX_REQUEST_BYTES: number;
 

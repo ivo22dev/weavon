@@ -57,17 +57,17 @@ pub const CODE_PANIC: i32 = 3;
 pub const CODE_UTF8: i32 = 4;
 
 /// The largest input in bytes: the text or decoded bytes of the document
-/// plus the decoded media files (16 MiB).
-pub const MAX_INPUT_BYTES: usize = 16 << 20;
-/// The largest serialized JSON request buffer in bytes (32 MiB, covering
-/// base64 expansion of a 16 MiB binary input or two 16 MiB diff inputs).
+/// plus the decoded media files (128 MiB).
+pub const MAX_INPUT_BYTES: usize = 128 << 20;
+/// The largest serialized JSON request buffer in bytes (256 MiB, covering
+/// base64 expansion of a 128 MiB binary input or two 128 MiB diff inputs).
 pub const MAX_REQUEST_BYTES: usize = MAX_INPUT_BYTES * 2;
-/// The largest output in bytes (32 MiB).
-pub const MAX_OUTPUT_BYTES: usize = 32 << 20;
+/// The largest output in bytes (256 MiB).
+pub const MAX_OUTPUT_BYTES: usize = 256 << 20;
 /// The maximum nesting depth accepted by WebAssembly calls (matching the C ABI).
 pub const MAX_NESTING_DEPTH: usize = 512;
 /// The largest number of media files in one request.
-pub const MAX_MEDIA_FILES: usize = 256;
+pub const MAX_MEDIA_FILES: usize = 1024;
 /// The largest token count of one chunk that [`chunk`] accepts. A larger
 /// value becomes this value.
 pub const MAX_CHUNK_TOKENS: usize = 1 << 20;

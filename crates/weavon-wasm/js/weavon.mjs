@@ -22,14 +22,14 @@ export const ResultCode = Object.freeze({
   TIMEOUT: 6,
 });
 
-/** The largest single input document plus media in bytes (16 MiB). */
-export const MAX_INPUT_BYTES = 16 * 1024 * 1024;
+/** The largest single input document plus media in bytes (128 MiB). */
+export const MAX_INPUT_BYTES = 128 * 1024 * 1024;
 
 /**
  * The largest serialized JSON request buffer in bytes that the module allocates
- * (32 MiB). This leaves headroom for base64 expansion or two diff inputs, but
- * two 16 MiB diff inputs exceed 32 MiB once JSON-encoded, so the combined
- * encoded request must stay within 32 MiB.
+ * (256 MiB). This leaves headroom for base64 expansion or two diff inputs, but
+ * two 128 MiB diff inputs exceed 256 MiB once JSON-encoded, so the combined
+ * encoded request must stay within 256 MiB.
  */
 export const MAX_REQUEST_BYTES = MAX_INPUT_BYTES * 2;
 
