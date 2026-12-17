@@ -328,3 +328,54 @@ fn a_list_paragraph_gets_its_label_and_the_indent_of_its_level() {
     let suffix = def.levels[usize::from(mark.list.level.get())].suffix;
     assert_eq!(suffix, weavon_scene::LabelSuffix::Space);
 }
+
+fn list_paras(scene: &SceneDoc) -> Vec<(Option<&str>, Indent, Indent)> {
+    scene
+        .story(scene.body())
+        .items()
+        .iter()
+        .filter_map(|item| match item {
+            Content::Para { para } => Some(scene.para(*para)),
+            _ => None,
+        })
+        .map(|para| {
+            let format = scene.para_format(para.format);
+            let label = para.list.as_ref().map(|mark| &*mark.text);
+            (label, format.start, format.first_line)
+        })
+        .collect()
+}
+
+fn abs(twips: i32) -> Indent {
+    Indent::Abs {
+        length: SignedLength::twips(twips),
+    }
+}
+
+#[test]
+fn numbering_of_a_style_comes_before_the_style_and_direct_numbering_after_it() {
+    let numbering = r#"<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>"#;
+    let styles = r#"<w:style w:type="paragraph" w:styleId="Numbered"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="1440"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Indented"><w:pPr><w:ind w:left="1440"/></w:pPr></w:style>"#;
+    let para = |style: &str, ppr: &str, text: &str| {
+        format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="{style}"/>{ppr}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#
+        )
+    };
+    let direct = r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>"#;
+    let body = [
+        para("Numbered", "", "Style"),
+        para("Indented", direct, "Direct"),
+        para("Numbered", r#"<w:ind w:left="2160"/>"#, "Own indent"),
+    ]
+    .concat();
+    let (_, scene) = read_word(&word_docx(&body, styles, numbering));
+    assert_eq!(
+        list_paras(&scene),
+        [
+            (Some("1."), abs(1440), abs(-360)),
+            (Some("2."), abs(720), abs(-360)),
+            (Some("3."), abs(2160), abs(-360)),
+        ],
+        "the style indent wins over its own numbering, a direct numbering wins over the style"
+    );
+}
