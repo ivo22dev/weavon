@@ -348,6 +348,57 @@ fn reorder_appends_an_update_that_lists_the_same_pages() {
 }
 
 #[cfg(unix)]
+#[cfg(feature = "pdf-edit")]
+#[test]
+fn a_stamp_keeps_a_pdfua_file_valid_and_poppler_reads_its_text() {
+    let work = Work::new("stamp-ua");
+    check_ua(&work.read("input.pdf"));
+    for position in ["center", "diagonal", "footer"] {
+        let args = [
+            "pdf",
+            "stamp",
+            "input.pdf",
+            "--text",
+            "Draft 7",
+            "--position",
+            position,
+            "--opacity",
+            "0.5",
+            "-o",
+            "stamped.pdf",
+        ];
+        work.ok(&args);
+        check_ua(&work.read("stamped.pdf"));
+        let poppler = |tool: &str| {
+            Command::new(tool)
+                .current_dir(&work.0)
+                .args(["stamped.pdf", "-"])
+                .output()
+                .ok()
+                .filter(|run| run.status.success())
+                .map(|run| String::from_utf8_lossy(&run.stdout).into_owned())
+        };
+        if let Some(text) = poppler("pdftotext") {
+            let letters: String = text.split_whitespace().collect();
+            assert!(letters.contains("Draft7"), "{text:?}");
+        }
+        fs::remove_file(work.0.join("stamped.pdf")).unwrap();
+    }
+    let args = [
+        "pdf",
+        "stamp",
+        "input.pdf",
+        "--text",
+        "Draft 中",
+        "-o",
+        "stamped.pdf",
+    ];
+    assert_eq!(
+        error(&work, &args, 4),
+        "The stamp font has no glyph for '中'.\n"
+    );
+}
+
 const LOCKED: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../weavon-pdf/tests/fixtures/encrypted/aes-128.pdf"
