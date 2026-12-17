@@ -17,6 +17,7 @@ mod extract;
 mod fmt;
 mod font_archive;
 mod git_setup;
+mod index;
 mod init;
 mod inspect;
 mod lint;
@@ -80,6 +81,12 @@ pub enum Subcommand {
     Trust,
     /// `weavon pdf` inspects files and edits them with the `pdf-edit` feature.
     Pdf,
+    /// `weavon index`: the search index of a folder.
+    Index,
+    /// `weavon grep`: a search of a folder or of its index.
+    Grep,
+    /// `weavon read`: a document or one part of it in a token limit.
+    Read,
 }
 
 /// The `server` command. The program dispatches it before the other
@@ -88,7 +95,7 @@ pub(crate) const SERVER: (&str, &str) = ("server", "Run the HTTP conversion serv
 
 impl Subcommand {
     /// Each subcommand.
-    pub const ALL: [Subcommand; 22] = [
+    pub const ALL: [Subcommand; 25] = [
         Subcommand::Init,
         Subcommand::Build,
         Subcommand::Watch,
@@ -111,6 +118,9 @@ impl Subcommand {
         Subcommand::Check,
         Subcommand::Trust,
         Subcommand::Pdf,
+        Subcommand::Index,
+        Subcommand::Grep,
+        Subcommand::Read,
     ];
 
     /// Returns the word of the subcommand.
@@ -138,6 +148,9 @@ impl Subcommand {
             Subcommand::Check => "check",
             Subcommand::Trust => "trust",
             Subcommand::Pdf => "pdf",
+            Subcommand::Index => "index",
+            Subcommand::Grep => "grep",
+            Subcommand::Read => "read",
         }
     }
 
@@ -146,6 +159,9 @@ impl Subcommand {
     pub fn summary(self) -> &'static str {
         if self == Self::Pdf {
             return pdf::SUMMARY;
+        }
+        if let Some(summary) = index::summary(self) {
+            return summary;
         }
         crate::cold_text::get(crate::cold_text::SUBCOMMAND_SUMMARIES)
             .lines()
@@ -189,6 +205,9 @@ impl Subcommand {
             Subcommand::Check => ct::local(ct::LOCAL_USAGE_CHECK),
             Subcommand::Trust => ct::local(ct::LOCAL_USAGE_TRUST),
             Subcommand::Pdf => pdf::USAGE,
+            Subcommand::Index => index::usage(index::Mode::Index),
+            Subcommand::Grep => index::usage(index::Mode::Grep),
+            Subcommand::Read => index::usage(index::Mode::Read),
         }
     }
 }
@@ -201,13 +220,18 @@ impl Subcommand {
 /// A bad option gives [`weavon::Error::Option`]. A read, conversion or
 /// write error stops the subcommand.
 pub fn run(command: Subcommand, arguments: &[String]) -> Result<i32> {
+    let job = index::option_mode(command, arguments);
     let help = arguments
         .iter()
         .take_while(|arg| *arg != "--")
         .any(|arg| arg == "-h" || arg == "--help");
     if help {
-        crate::write_stdout(command.usage().as_bytes())?;
+        let usage = job.map_or_else(|| command.usage(), index::usage);
+        crate::write_stdout(usage.as_bytes())?;
         return Ok(0);
+    }
+    if let Some(job) = job {
+        return index::run(job, arguments);
     }
     match command {
         Subcommand::Init => init::run(arguments),
@@ -232,5 +256,8 @@ pub fn run(command: Subcommand, arguments: &[String]) -> Result<i32> {
         Subcommand::Check => check::run(arguments),
         Subcommand::Trust => trust::run(arguments),
         Subcommand::Pdf => pdf::run(arguments),
+        Subcommand::Index => index::run(index::Mode::Index, arguments),
+        Subcommand::Grep => index::run(index::Mode::Grep, arguments),
+        Subcommand::Read => index::run(index::Mode::Read, arguments),
     }
 }

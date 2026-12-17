@@ -300,6 +300,11 @@ fn push_grouped_commands(text: &mut String) {
         "convert",
         "Convert files or stdin (explicit alias for default action)",
     );
+    let search: &[S] = if cfg!(feature = "index") {
+        &[S::Index, S::Grep, S::Read]
+    } else {
+        &[]
+    };
     let groups: &[(&str, &[S])] = &[
         ("", &[S::Build, S::Watch, S::Preview, S::Merge]),
         (
@@ -321,9 +326,10 @@ fn push_grouped_commands(text: &mut String) {
                 S::GitSetup,
             ],
         ),
+        ("  Search:\n", search),
         ("  Servers:\n", &[S::Lsp]),
     ];
-    for &(heading, items) in groups {
+    for &(heading, items) in groups.iter().filter(|(_, items)| !items.is_empty()) {
         text.push_str(heading);
         for &command in items {
             push_cmd_line(text, command.name(), command.summary());

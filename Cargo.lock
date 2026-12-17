@@ -793,6 +793,7 @@ dependencies = [
  "weavon-embed",
  "weavon-harness",
  "weavon-highlight",
+ "weavon-index",
  "weavon-layout",
  "weavon-lua",
  "weavon-native",
