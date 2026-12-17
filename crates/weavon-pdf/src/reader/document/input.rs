@@ -77,10 +77,6 @@ impl<'a> Input<'a> {
         })
     }
 
-    pub(super) fn byte(&self, at: usize) -> Result<Option<u8>> {
-        Ok(self.bytes(at..at.saturating_add(1))?.first().copied())
-    }
-
     /// Returns the first position of `needle` from `from` to `to`.
     pub(super) fn find(&self, needle: &[u8], from: usize, to: usize) -> Result<Option<usize>> {
         let to = to.min(self.len());

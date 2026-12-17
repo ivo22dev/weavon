@@ -28,6 +28,8 @@ use super::filters::{self, FilterError};
 use super::parser::{Dict, Object, Parser, Stream, Token, find, parse_error, rfind};
 
 mod input;
+#[cfg(test)]
+mod tests;
 mod xref;
 
 use input::{FIRST_WINDOW, Input};
@@ -522,16 +524,15 @@ impl<'a> Document<'a> {
         let end = match declared {
             Some(end) if self.endstream_at(end)? => end,
             _ => {
-                let Some(mut end) = self.endstream_after(start)? else {
+                let Some(end) = self.endstream_after(start)? else {
                     return Err(parse_error("a stream has no endstream"));
                 };
-                if end > start && self.input.byte(end - 1)? == Some(b'\n') {
-                    end -= 1;
+                let eol = self.input.bytes(end.saturating_sub(2).max(start)..end)?;
+                end - match &eol[..] {
+                    [.., b'\r', b'\n'] => 2,
+                    [.., b'\n' | b'\r'] => 1,
+                    _ => 0,
                 }
-                if end > start && self.input.byte(end - 1)? == Some(b'\r') {
-                    end -= 1;
-                }
-                end
             }
         };
         Ok(Object::Stream(Rc::new(Stream {

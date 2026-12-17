@@ -63,11 +63,16 @@ impl Entries {
         *self = Entries::default();
     }
 
-    pub(super) fn keys(&self) -> impl Iterator<Item = u32> + '_ {
-        let dense = self.dense.iter().enumerate();
-        dense
-            .filter_map(|(index, entry)| entry.and(u32::try_from(index).ok()))
-            .chain(self.sparse.keys())
+    /// Returns the object numbers that have an entry, in increasing order.
+    pub(super) fn ids(&self) -> Vec<u32> {
+        let mut ids: Vec<u32> = self.sparse.keys().collect();
+        for (id, entry) in (0..=u32::MAX).zip(&self.dense) {
+            if entry.is_some() {
+                ids.push(id);
+            }
+        }
+        ids.sort_cold();
+        ids
     }
 }
 
@@ -450,8 +455,7 @@ impl<'a> Document<'a> {
         for (id, offset) in found {
             self.entries.insert(id, Entry::Offset(offset));
         }
-        let mut ids: Vec<u32> = self.entries.keys().collect();
-        ids.sort_cold();
+        let ids = self.entries.ids();
         for (count, &id) in ids.iter().enumerate() {
             if count % 256 == 255 {
                 self.check_deadline()?;
@@ -481,8 +485,7 @@ impl<'a> Document<'a> {
             }
         }
         if !trailer.contains_key("Root") {
-            let mut ids: Vec<u32> = self.entries.keys().collect();
-            ids.sort_cold();
+            let ids = self.entries.ids();
             for (count, id) in ids.into_iter().enumerate() {
                 if count % 256 == 255 {
                     self.check_deadline()?;
