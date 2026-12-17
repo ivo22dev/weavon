@@ -215,7 +215,15 @@ impl Renderer<'_> {
     /// heading without a label, and a blank line after a block that is not
     /// inline text, raw Typst, a div or a heading.
     fn cell_blocks(&mut self, blocks: &[Block], depth: usize) -> Result<Doc> {
-        let (body, last) = self.block_layout(blocks, depth)?;
+        let (body, mut last) = self.block_layout(blocks, depth)?;
+        // A section ends like its last block, unless that block is the
+        // heading that takes the label of the div.
+        while let Some(Block::Div(b)) = last
+            && div::is_section(&b.1)
+            && (b.0.id.is_empty() || b.1.len() > 1)
+        {
+            last = b.1.last();
+        }
         Ok(match last {
             None | Some(Block::Plain(_) | Block::RawBlock(..) | Block::Div(..)) => body,
             Some(Block::Header(b)) if block_label(&b.1).is_empty() => hcat([body, cr()]),
