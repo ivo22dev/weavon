@@ -293,3 +293,56 @@ fn a_failed_quotation_in_a_paragraph_names_the_element_of_the_second_reading() {
         ),
     ]);
 }
+
+// I-HTMLR-20 and I-HTMLR-26: a cell without its close tag ends only at
+// `</table>` or at the next cell or row. It reads a stray close tag of a
+// row or a section as a skipped tag, so a later row stays in the same
+// section.
+#[test]
+fn a_cell_without_a_close_tag_skips_a_stray_close_tag() {
+    assert_cases(&[
+        (
+            r#"html"#,
+            r#"<table><tr><th colspan=3>a<td colspan=-2>b</tr></table>"#,
+            r#"[{"t":"Table","c":[["",[],[]],[null,[]],[[{"t":"AlignDefault"},{"t":"ColWidthDefault"}]],[["",[],[]],[]],[[["",[],[]],1,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]]]]]]],[["",[],[]],[]]]}]"#,
+            &[r#"INFO Skipped '</tr>' at input line 1 column 43"#],
+        ),
+        (
+            r#"html"#,
+            r#"<table><thead><tr><th rowspan=3>h<th>i</tr></thead><tbody><tr><th>a<td>b</tr><tr><td>c<td>d</tr></tbody></table>"#,
+            r#"[{"t":"Table","c":[["",[],[]],[null,[]],[[{"t":"AlignDefault"},{"t":"ColWidthDefault"}],[{"t":"AlignDefault"},{"t":"ColWidthDefault"}]],[["",[],[]],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},3,1,[{"t":"Plain","c":[{"t":"Str","c":"h"}]}]],[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"i"}]}]]]],[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"a"}]}]]]],[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"c"}]}]]]]]],[],[["",[],[]],[]]]}]"#,
+            &[
+                r#"INFO Skipped '</tr>' at input line 1 column 39"#,
+                r#"INFO Skipped '</thead>' at input line 1 column 44"#,
+                r#"INFO Skipped '<tbody>' at input line 1 column 52"#,
+                r#"INFO Skipped '</tr>' at input line 1 column 73"#,
+                r#"INFO Skipped '</tr>' at input line 1 column 92"#,
+                r#"INFO Skipped '</tbody>' at input line 1 column 97"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r#"<table><tbody><tr><th rowspan=2>h<td>i</tr></tbody><tbody><tr><td>b<td>c</tr></tbody></table>"#,
+            r#"[{"t":"Table","c":[["",[],[]],[null,[]],[[{"t":"AlignDefault"},{"t":"ColWidthDefault"}],[{"t":"AlignDefault"},{"t":"ColWidthDefault"}]],[["",[],[]],[]],[[["",[],[]],1,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},2,1,[{"t":"Plain","c":[{"t":"Str","c":"h"}]}]],[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"i"}]}]]]],[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"b"}]}]]]]]]],[["",[],[]],[]]]}]"#,
+            &[
+                r#"INFO Skipped '</tr>' at input line 1 column 39"#,
+                r#"INFO Skipped '</tbody>' at input line 1 column 44"#,
+                r#"INFO Skipped '<tbody>' at input line 1 column 52"#,
+                r#"INFO Skipped '</tr>' at input line 1 column 73"#,
+                r#"INFO Skipped '</tbody>' at input line 1 column 78"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r#"<table><tr><td>a</tr>b</table>"#,
+            r#"[{"t":"Table","c":[["",[],[]],[null,[]],[[{"t":"AlignDefault"},{"t":"ColWidth","c":1.0}]],[["",[],[]],[]],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"a"}]},{"t":"Plain","c":[{"t":"Str","c":"b"}]}]]]]]]],[["",[],[]],[]]]}]"#,
+            &[r#"INFO Skipped '</tr>' at input line 1 column 17"#],
+        ),
+        (
+            r#"html+raw_html"#,
+            r#"<table><tr><td>a</tr><tr><td>b</tbody></table>"#,
+            r#"[{"t":"Table","c":[["",[],[]],[null,[]],[[{"t":"AlignDefault"},{"t":"ColWidth","c":1.0}]],[["",[],[]],[]],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"a"}]},{"t":"RawBlock","c":["html","</tr>"]}]]]],[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"b"}]},{"t":"RawBlock","c":["html","</tbody>"]}]]]]]]],[["",[],[]],[]]]}]"#,
+            &[],
+        ),
+    ]);
+}
