@@ -252,3 +252,44 @@ fn a_failed_quotation_reports_the_end_of_the_input() {
         ),
     ]);
 }
+
+// I-HTMLR-06 and I-HTMLR-18: a failed `q` or `kbd` in a paragraph, a
+// heading or a term fails that block. The reader skips the open tag and
+// reads the text again as plain inlines, where an element such as `button`
+// is not inline. So the error names that element.
+#[test]
+fn a_failed_quotation_in_a_paragraph_names_the_element_of_the_second_reading() {
+    assert_cases(&[
+        (
+            r#"html"#,
+            r#"<p>a <q>b <button alt="a">x"#,
+            r#"ERROR: TagOpen "button" [("alt","a")]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<h1><q><iframe>x</h1>"#,
+            r#"ERROR: TagOpen "iframe" []"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<dl><dt><q><video>x</dt></dl>"#,
+            r#"ERROR: TagOpen "video" []"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p><kbd>a<object>b</p>"#,
+            r#"ERROR: TagOpen "object" []"#,
+            &[],
+        ),
+        (r#"html"#, r#"<p><q>x</p>"#, r#"ERROR: TagClose "p""#, &[]),
+        (
+            r#"html"#,
+            r#"<p>a<q>x<noscript>y</q></p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"xy"}]]}]}]"#,
+            &[r#"INFO Skipped '<noscript>' at input line 1 column 9"#],
+        ),
+    ]);
+}
