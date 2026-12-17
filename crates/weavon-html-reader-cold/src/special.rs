@@ -12,9 +12,9 @@ use weavon_tagsoup::is_haskell_alpha;
 mod math;
 mod scan;
 
-use math::{MATH_ENVIRONMENTS, MATH_KINDS, MAX_GROUP_FAILURES, MathEnd};
+use math::{MATH_ENVIRONMENTS, MATH_KINDS, MathEnd};
 use scan::{
-    brace_ends, count_tex_step, group_breaks, next_closes, number_end, skip_spaces,
+    blank_lines, brace_ends, count_tex_step, next_closes, number_end, skip_spaces,
     starts_blank_line,
 };
 pub use scan::{read_decimal, read_integer};
@@ -173,6 +173,10 @@ fn convert(chars: &[char], mode: TextMode, special: &mut Special, depth: usize, 
     flush(&mut word, out);
 }
 
+/// The `[` groups without an end that the `\ref` searches of one text can
+/// find before the searches stop reading `[` groups.
+const MAX_BRACKET_FAILURES: usize = 16;
+
 /// The extensions that give a character of a text token a special meaning,
 /// and the searches that failed in this text. A search for a closing
 /// delimiter that reaches the end of the text fails for each later start
@@ -187,13 +191,11 @@ struct Special {
     /// For each math delimiter kind: a content start before this index
     /// fails, because an earlier search failed at this index.
     math_failed_until: [usize; MATH_KINDS],
-    /// The `\text` groups that failed in this text.
-    group_failures: usize,
     /// For each `{` of the text, the index of its `}`. Made on first use.
     brace_ends: Option<Vec<Option<usize>>>,
-    /// For each index of the text, the number of characters before it that
-    /// end a `\text` group (see `group_breaks`). Made on first use.
-    group_breaks: Option<Vec<usize>>,
+    /// For each index of the text, the number of blank lines before it (see
+    /// `blank_lines`). Made on first use.
+    blank_lines: Option<Vec<usize>>,
     /// The end of each math search, by delimiter kind, index and whether an
     /// escape led to the index. A later search that reaches the same state
     /// has the same end, so each state is scanned once.
@@ -249,9 +251,8 @@ impl Special {
             raw_tex: extensions.contains(Extension::RawTex),
             smart: extensions.contains(Extension::Smart),
             math_failed_until: [0; MATH_KINDS],
-            group_failures: 0,
             brace_ends: None,
-            group_breaks: None,
+            blank_lines: None,
             math_ends: HashMap::new(),
             bracket_failures: 0,
             scans: ArgumentScans::default(),
@@ -343,7 +344,7 @@ impl Special {
         if self.plain {
             self.scans = ArgumentScans::default();
         }
-        if chars.get(at) == Some(&'[') && self.bracket_failures < MAX_GROUP_FAILURES {
+        if chars.get(at) == Some(&'[') && self.bracket_failures < MAX_BRACKET_FAILURES {
             let (end, failed) = self.bracket_run(chars, at);
             self.bracket_failures += usize::from(failed);
             at = end;
@@ -408,35 +409,12 @@ impl Special {
         ends.get(at).copied().flatten().map(|end| end + 1)
     }
 
-    /// Returns the index after the letters, the white space and the adjacent
-    /// balanced brace groups that follow `\text`. `None` when a group has no
-    /// end, a blank line or a carriage return.
-    fn text_group_end(&mut self, chars: &[char], from: usize) -> Option<usize> {
-        let mut at = from;
-        while chars.get(at).is_some_and(char::is_ascii_alphabetic) {
-            at += 1;
-        }
-        let letters_end = at;
-        while chars.get(at).is_some_and(|c| is_space(*c)) {
-            at += 1;
-        }
-        if chars.get(at) != Some(&'{') {
-            return Some(letters_end);
-        }
-        let breaks = self.group_breaks.get_or_insert_with(|| group_breaks(chars));
-        let ends = self.brace_ends.get_or_insert_with(|| brace_ends(chars));
-        loop {
-            #[cfg(test)]
-            MATH_STEPS.with(|steps| steps.set(steps.get() + 1));
-            let end = ends.get(at).copied().flatten()?;
-            if breaks.get(end) != breaks.get(at) {
-                return None;
-            }
-            if chars.get(end + 1) != Some(&'{') {
-                return Some(end + 1);
-            }
-            at = end + 1;
-        }
+    /// Returns the index after the `}` that closes the `{` at `open` in
+    /// math, when no blank line is between them.
+    fn math_group_end(&mut self, chars: &[char], open: usize) -> Option<usize> {
+        let end = self.brace_end(chars, open)?;
+        let lines = self.blank_lines.get_or_insert_with(|| blank_lines(chars));
+        (lines.get(end) == lines.get(open)).then_some(end)
     }
 
     /// Returns the index after the `]` that closes the `[` at `at`. A brace
@@ -907,6 +885,31 @@ mod tests {
             large <= small * 6,
             "{small} steps for 500 escapes, {large} for 2000"
         );
+    }
+
+    // Each dollar starts a search that skips the brace groups after it. In
+    // `unclosed`, each group has no end, and the last dollars are math.
+    // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> gives one `Str` for `nested` and
+    // a `Math` at the end of `unclosed`.
+    #[test]
+    fn a_math_search_skips_each_brace_group_once() {
+        let nested = |count: usize| format!("{}{}$2", "${".repeat(count), "}".repeat(count));
+        let unclosed = |count: usize| format!("{}$x$", "${a ".repeat(count));
+        assert_eq!(
+            inlines(&nested(2), &[Extension::TexMathDollars]),
+            vec![word("${${}}$2")]
+        );
+        assert_eq!(
+            inlines(&unclosed(20), &[Extension::TexMathDollars]).last(),
+            Some(&Inline::Math(MathType::InlineMath, "x".into()))
+        );
+        for family in [nested, unclosed] {
+            let (small, large) = (math_steps(&family(500)), math_steps(&family(2000)));
+            assert!(
+                large <= small * 6,
+                "{small} steps for 500 groups, {large} for 2000"
+            );
+        }
     }
 
     fn special_inlines(text: &str, extensions: &[Extension], plain: bool) -> Vec<Inline> {
