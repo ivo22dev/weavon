@@ -22,7 +22,20 @@ struct Writer<'a> {
     image_ids: Vec<(String, Image)>,
     raw_tex: bool,
     in_citation: bool,
-    in_style: bool,
+    style: Style,
+}
+
+/// How the writer writes emphasis and images in inline text.
+#[derive(Clone, Copy, PartialEq)]
+enum Style {
+    /// Emphasis gets its marks, and an image is a substitution.
+    Marked,
+    /// Emphasis loses its marks, and an image is a substitution. The text of
+    /// a link has this style.
+    Label,
+    /// Emphasis loses its marks, and an image gives its text. Emphasized text
+    /// and the name of an image have this style.
+    Plain,
 }
 
 #[derive(PartialEq)]
@@ -98,7 +111,7 @@ pub(super) fn write(doc: &Pandoc, options: &WriterOptions, context: &mut Context
         image_ids: Vec::new(),
         raw_tex: false,
         in_citation: false,
-        in_style: false,
+        style: Style::Marked,
     };
     if options.template.is_some() {
         writer.standalone(doc).map(Text::from)
