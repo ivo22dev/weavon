@@ -359,69 +359,39 @@ impl<'d> Layout<'d, '_> {
         let table_lh = word.map_or(eff_size * 1.35, |word| word.lh);
         let pads = word.map_or(2.0 * eff_pad, |word| word.pad.y());
         let widths = self.table_widths(table, &built.natural, &built.minimum, w, 2.0 * eff_pad);
-        if let Some(extra_pad) = first_row_extra_pad {
-            let total = built
-                .flows
-                .first()
-                .map(|(cells, _)| {
-                    cells
-                        .iter()
-                        .map(|cell| {
-                            let width: f64 = widths
-                                .get(cell.col..cell.col + cell.col_span)
-                                .unwrap_or(&[])
-                                .iter()
-                                .sum();
-                            let cell_dir =
-                                paragraph_base_direction(&cell.pieces, self.effective_dir());
-                            self.wrap_table_cell(
-                                &cell.pieces,
-                                (width - 2.0 * eff_pad).max(1.0),
-                                eff_size,
-                                cell.align,
-                                cell_dir,
-                            )
-                            .len()
-                        })
-                        .max()
-                        .unwrap_or(0)
-                })
-                .unwrap_or(0)
-                .max(1);
-            let page_lines = ((self.top()
-                - self.bottom()
-                - 2.0 * (self.reserved_bottom_pad() + extra_pad)
-                - pads)
-                / table_lh)
-                .floor();
-            return Ok(if (total as f64) <= page_lines {
-                total as f64 * table_lh + pads
-            } else {
-                table_lh + pads
-            });
-        }
-        let mut total = 0.0f64;
-        for (cells, _) in &built.flows {
-            let mut max_lines = 1usize;
+        let row_height = |layout: &mut Self, cells: &[CellFlow]| {
+            let mut tallest = table_lh;
             for cell in cells {
                 let cw: f64 = widths
                     .get(cell.col..cell.col + cell.col_span)
                     .unwrap_or(&[])
                     .iter()
                     .sum();
-                let cell_dir = paragraph_base_direction(&cell.pieces, self.effective_dir());
-                let lines = self
-                    .wrap_table_cell(
-                        &cell.pieces,
-                        (cw - 2.0 * eff_pad).max(1.0),
-                        eff_size,
-                        cell.align,
-                        cell_dir,
-                    )
-                    .len();
-                max_lines = max_lines.max(lines);
+                let w = (cw - 2.0 * eff_pad).max(1.0);
+                tallest = tallest.max(layout.cell_height(cell, w, eff_size, table_lh));
             }
-            total += max_lines as f64 * table_lh + pads;
+            tallest
+        };
+        if let Some(extra_pad) = first_row_extra_pad {
+            let height = built
+                .flows
+                .first()
+                .map_or(table_lh, |(cells, _)| row_height(self, cells));
+            let page_lines = ((self.top()
+                - self.bottom()
+                - 2.0 * (self.reserved_bottom_pad() + extra_pad)
+                - pads)
+                / table_lh)
+                .floor();
+            return Ok(if height <= page_lines * table_lh {
+                height + pads
+            } else {
+                table_lh + pads
+            });
+        }
+        let mut total = 0.0f64;
+        for (cells, _) in &built.flows {
+            total += row_height(self, cells) + pads;
         }
         Ok(total)
     }
