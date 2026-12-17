@@ -89,7 +89,7 @@ const { text, chunks, metadata, addresses, untrustedEnvelope } = await weavonDoc
 
 The loader and the reader read a path, a `file` URL, a Blob or bytes. They give one document for each chunk. With `mode: "document"`, they give one document for the whole file. `maxTokens` and `overlapTokens` set the chunks, 512 and 64 by default. `cancelToken` or `signal` stops them. The metadata has the same members as in the Python package: `source`, `address`, `addresses`, `revision`, `heading_path`, `chunk_index`, `block_start`, `block_end`, `token_estimate`, `document_metadata` and `untrusted_envelope`, the `open` and `close` lines of the untrusted-content envelope. Weavon keeps no page numbers, so the metadata has none.
 
-`weavonDocument` reads text or bytes. `untrustedEnvelope` is the whole document in the envelope. `weavonTool` gives a tool that reads a document, or one block of it, in the envelope. Its description lists the addresses of the headings.
+`weavonDocument` reads text or bytes. `untrustedEnvelope` is the whole document in the envelope. `weavonTool` gives a tool that reads a document, or one block of it, in the envelope. Its description lists the block addresses and the addresses of the headings. It has no text of the documents, because that text is untrusted.
 
 ```js
 import { generateText, jsonSchema, tool } from "ai";
