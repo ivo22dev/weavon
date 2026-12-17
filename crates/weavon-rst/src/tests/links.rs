@@ -136,3 +136,75 @@ fn an_image_name_wraps_in_text_but_not_in_its_definition() {
         "xx |aaaa\nbbbb cccc\ndddd| yy\n\n.. |aaaa bbbb cccc dddd| image:: u\n"
     );
 }
+
+#[test]
+fn a_link_is_bare_when_its_label_is_its_uri() {
+    let to = |label: Vec<Inline>, url: &str| {
+        para(vec![Inline::link(
+            Attr::default(),
+            label,
+            Target::new(url, ""),
+        )])
+    };
+    let bare = [
+        (vec![s("http://x.org")], "http://x.org"),
+        (vec![s("HTTP://X.ORG")], "HTTP://X.ORG"),
+        (vec![s("http:x")], "http:x"),
+        (vec![s("http:")], "http:"),
+        (vec![s("http://")], "http://"),
+        (vec![s("http://x/a%20")], "http://x/a%20"),
+        (vec![s("http://x/é")], "http://x/é"),
+        (vec![s("http://x/a?b?c")], "http://x/a?b?c"),
+        (vec![s("ftp://a:b@c:21/d?e#f")], "ftp://a:b@c:21/d?e#f"),
+        (vec![s("a@b")], "mailto:a@b"),
+        (
+            vec![Inline::Emph(vec![Inline::Strong(vec![s("http://x.org")])])],
+            "http://x.org",
+        ),
+        (
+            vec![Inline::Space, s("http://x.org"), Inline::SoftBreak],
+            "http://x.org",
+        ),
+        (vec![s(""), s("http://x.org")], "http://x.org"),
+    ];
+    for (label, url) in bare {
+        let text = format!("{label:?}");
+        let expected = format!("{}\n", url.strip_prefix("mailto:").unwrap_or(url));
+        assert_eq!(
+            write(to(label, url), &WriterOptions::default()),
+            expected,
+            "{text}"
+        );
+    }
+    let explicit = [
+        (vec![s("a")], "a"),
+        (vec![s("a.html")], "a.html"),
+        (vec![s("#a")], "#a"),
+        (vec![s("//x.org")], "//x.org"),
+        (vec![s("x:y")], "x:y"),
+        (vec![s("mailto:a@b")], "mailto:a@b"),
+        (vec![s("a b")], "mailto:a b"),
+        (vec![s("a@b")], "MAILTO:a@b"),
+        (vec![s("https://x.org/a b")], "https://x.org/a b"),
+        (vec![s("http://x/a%zz")], "http://x/a%zz"),
+        (vec![s("http://x/a{b")], "http://x/a{b"),
+        (vec![s("http://x/a#b#c")], "http://x/a#b#c"),
+        (vec![s("http://x:80a/")], "http://x:80a/"),
+        (vec![s("http://a@b@c/")], "http://a@b@c/"),
+        (vec![s("http://[::1]/")], "http://[::1]/"),
+        (vec![s("http://x"), s(".org")], "http://x.org"),
+        (vec![span(vec![s("http://x.org")])], "http://x.org"),
+        (
+            vec![Inline::code(Attr::default(), "http://x.org".into())],
+            "http://x.org",
+        ),
+    ];
+    for (label, url) in explicit {
+        let text = format!("{label:?}");
+        let out = write(to(label, url), &WriterOptions::default());
+        assert!(
+            out.starts_with('`') && out.ends_with(">`__\n"),
+            "{text}: {out}"
+        );
+    }
+}
