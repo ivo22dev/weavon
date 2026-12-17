@@ -1,0 +1,130 @@
+//! The text of links and images in the writer. Pandoc 3.14 gave each
+//! expected text.
+
+use weavon_ast::{Attr, Block, Inline, Target};
+use weavon_core::WriterOptions;
+
+use super::write;
+
+fn s(text: &str) -> Inline {
+    Inline::Str(text.into())
+}
+
+fn link(label: Vec<Inline>) -> Inline {
+    Inline::link(Attr::default(), label, Target::new("u", ""))
+}
+
+fn image(label: Vec<Inline>, url: &str) -> Inline {
+    Inline::image(Attr::default(), label, Target::new(url, ""))
+}
+
+fn span(inlines: Vec<Inline>) -> Inline {
+    Inline::span(Attr::default(), inlines)
+}
+
+fn para(inlines: Vec<Inline>) -> Vec<Block> {
+    vec![Block::Para(inlines)]
+}
+
+#[test]
+fn a_label_is_inline_text_without_emphasis() {
+    let icon = || image(vec![s("i")], "i.png");
+    let cases = [
+        (link(vec![s("a_"), s("b")]), "`a\\_b <u>`__\n"),
+        (
+            link(vec![s("a"), Inline::code(Attr::default(), "x_".into())]),
+            "`a\\ ``x_`` <u>`__\n",
+        ),
+        (
+            link(vec![s("a"), Inline::Emph(vec![s("b")]), s("c")]),
+            "`a\\ b\\ c <u>`__\n",
+        ),
+        (
+            link(vec![span(vec![Inline::Emph(vec![s("a")])])]),
+            "`*a* <u>`__\n",
+        ),
+        (
+            link(vec![s("a"), Inline::LineBreak, s("b")]),
+            "`a\nb <u>`__\n",
+        ),
+        (
+            link(vec![Inline::Emph(vec![s("x"), icon()])]),
+            "`x\\ i <u>`__\n",
+        ),
+        (
+            link(vec![s("x"), icon()]),
+            "`x\\ |i| <u>`__\n\n.. |i| image:: i.png\n",
+        ),
+        (link(vec![Inline::Space]), "` <u>`__\n"),
+        (link(vec![Inline::Space, s("a")]), "`a <u>`__\n"),
+        (
+            link(vec![Inline::Emph(vec![Inline::Space, s("a")])]),
+            "`a <u>`__\n",
+        ),
+        (link(vec![s(" a ")]), "` a  <u>`__\n"),
+        (
+            image(vec![s("a_"), s("b")], "u"),
+            "|a\\_b|\n\n.. |a\\_b| image:: u\n",
+        ),
+        (
+            image(vec![s("x"), icon()], "u"),
+            "|x\\ i|\n\n.. |x\\ i| image:: u\n",
+        ),
+        (
+            image(vec![span(vec![icon()])], "u"),
+            "||i||\n\n.. ||i|| image:: u\n.. |i| image:: i.png\n",
+        ),
+        (
+            image(vec![Inline::Space], "u"),
+            "|image1|\n\n.. |image1| image:: u\n",
+        ),
+        (
+            image(vec![s("a"), Inline::Emph(vec![s("b"), Inline::Space])], "u"),
+            "|a\\ b|\n\n.. |a\\ b| image:: u\n",
+        ),
+    ];
+    for (inline, expected) in cases {
+        let text = format!("{inline:?}");
+        assert_eq!(
+            write(para(vec![inline]), &WriterOptions::default()),
+            expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_reference_link_repeats_its_label() {
+    let mut options = WriterOptions::default();
+    options.reference_links = true;
+    assert_eq!(
+        write(para(vec![link(vec![s("a_"), s("b")])]), &options),
+        "`a\\_b`_\n\n.. _a\\_b: u"
+    );
+}
+
+#[test]
+fn an_image_name_wraps_in_text_but_not_in_its_definition() {
+    let mut options = WriterOptions::default();
+    options.columns = 12;
+    let words = vec![
+        s("aaaa"),
+        Inline::Space,
+        s("bbbb"),
+        Inline::Space,
+        s("cccc"),
+        Inline::Space,
+        s("dddd"),
+    ];
+    let inlines = vec![
+        s("xx"),
+        Inline::Space,
+        image(words, "u"),
+        Inline::Space,
+        s("yy"),
+    ];
+    assert_eq!(
+        write(para(inlines), &options),
+        "xx |aaaa\nbbbb cccc\ndddd| yy\n\n.. |aaaa bbbb cccc dddd| image:: u\n"
+    );
+}
