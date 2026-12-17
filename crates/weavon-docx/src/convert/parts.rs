@@ -409,8 +409,7 @@ impl<'a, 'b> Converter<'a, 'b> {
         if !note_moved_text.is_empty() {
             items.push(BodyItem::Para(ParsedPara::moved_text(note_moved_text)));
         }
-        let mut blocks = self.build_blocks(items, false, false)?;
-        trim_all_block_edges(&mut blocks, self.keep_heading_edges());
+        let blocks = self.build_blocks(items, false, false)?;
         if !blocks.is_empty() {
             self.has_notes = true;
         }
