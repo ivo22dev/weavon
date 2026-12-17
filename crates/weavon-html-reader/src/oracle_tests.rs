@@ -472,3 +472,61 @@ fn a_stray_close_tag_of_style_or_script_is_raw_html_in_a_heading() {
         ),
     ]);
 }
+
+// I-HTMLR-18: inside another element, the blocks of `body` or `html` run to
+// its close tag or to the end of the input, and a stray close tag between
+// them is skipped. So a list that holds a `body` without its close tag
+// fails.
+#[test]
+fn a_body_inside_another_element_runs_to_its_close_tag() {
+    assert_cases(&[
+        (
+            r#"html"#,
+            r#"<ul><li><body role="main">\ref{r}</li></ul>"#,
+            r#"[{"t":"Plain","c":[{"t":"Str","c":"\\ref{r}"}]}]"#,
+            &[
+                r#"INFO Skipped '<ul>' at input line 1 column 1"#,
+                r#"INFO Skipped '<li>' at input line 1 column 5"#,
+                r#"INFO Skipped '</li>' at input line 1 column 34"#,
+                r#"INFO Skipped '</ul>' at input line 1 column 39"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r#"<dl><dt>t</dt><dd><body class="c d">x</dd></dl>"#,
+            r#"[{"t":"Plain","c":[{"t":"Str","c":"t"}]},{"t":"Plain","c":[{"t":"Str","c":"x"}]}]"#,
+            &[
+                r#"INFO Skipped '<dl>' at input line 1 column 1"#,
+                r#"INFO Skipped '<dt>' at input line 1 column 5"#,
+                r#"INFO Skipped '</dt>' at input line 1 column 10"#,
+                r#"INFO Skipped '<dd>' at input line 1 column 15"#,
+                r#"INFO Skipped '</dd>' at input line 1 column 38"#,
+                r#"INFO Skipped '</dl>' at input line 1 column 43"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r#"<blockquote><body>x</blockquote>"#,
+            r#"[{"t":"BlockQuote","c":[{"t":"Plain","c":[{"t":"Str","c":"x"}]}]}]"#,
+            &[r#"INFO Skipped '</blockquote>' at input line 1 column 20"#],
+        ),
+        (
+            r#"html"#,
+            r#"<pre><body>x</pre>"#,
+            r#"[{"t":"Plain","c":[{"t":"Str","c":"x"}]},{"t":"Plain","c":[{"t":"LineBreak"},{"t":"LineBreak"}]}]"#,
+            &[r#"INFO Skipped '</pre>' at input line 1 column 13"#],
+        ),
+        (
+            r#"html"#,
+            r#"<blockquote><body lang="fr">x</body>y</blockquote>"#,
+            r#"[{"t":"BlockQuote","c":[{"t":"Plain","c":[{"t":"Str","c":"x"}]},{"t":"Plain","c":[{"t":"Str","c":"y"}]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<html><body><p>x</p></body></html>y"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"x"}]},{"t":"Para","c":[{"t":"Str","c":"y"}]}]"#,
+            &[],
+        ),
+    ]);
+}
