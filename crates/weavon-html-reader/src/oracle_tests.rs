@@ -399,3 +399,76 @@ fn a_math_or_icon_helper_of_katex_mathjax_or_font_awesome_is_read_as_pandoc_read
         ),
     ]);
 }
+
+// I-HTMLR-18: a stray close tag of `style` or `script` is raw HTML in the
+// inlines of a paragraph, a heading or a term. A paragraph ends at the tag,
+// and plain inlines end at the tag, as at the close tag of other blocks.
+#[test]
+fn a_stray_close_tag_of_style_or_script_is_raw_html_in_a_heading() {
+    assert_cases(&[
+        (
+            r#"html"#,
+            r#"<h2>x<br>y</style></h2>"#,
+            r#"[{"t":"Header","c":[2,["x-y",[],[]],[{"t":"Str","c":"x"},{"t":"LineBreak"},{"t":"Str","c":"y"}]]}]"#,
+            &[r#"INFO Skipped '</style>' at input line 1 column 11"#],
+        ),
+        (
+            r#"html"#,
+            r#"<h2><style id="i">\ref{r}</style></style></h2>"#,
+            r#"[{"t":"Header","c":[2,["section",[],[]],[]]}]"#,
+            &[
+                r#"INFO Skipped '<style id="i">\ref{r}</style>' at input line 1 column 26"#,
+                r#"INFO Skipped '</style>' at input line 1 column 34"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r#"<p><em>x</script>y</em></p>"#,
+            r#"[{"t":"Para","c":[{"t":"Emph","c":[{"t":"Str","c":"xy"}]}]}]"#,
+            &[r#"INFO Skipped '</script>' at input line 1 column 9"#],
+        ),
+        (
+            r#"html"#,
+            r#"<dl><dt>x</style>y</dt><dd>d</dd></dl>"#,
+            r#"[{"t":"DefinitionList","c":[[[{"t":"Str","c":"xy"}],[[{"t":"Plain","c":[{"t":"Str","c":"d"}]}]]]]}]"#,
+            &[r#"INFO Skipped '</style>' at input line 1 column 10"#],
+        ),
+        (
+            r#"html"#,
+            r#"<h2><q>x</style>y</q></h2>"#,
+            r#"[{"t":"Header","c":[2,["xy",[],[]],[{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"xy"}]]}]]}]"#,
+            &[r#"INFO Skipped '</style>' at input line 1 column 9"#],
+        ),
+        (
+            r#"html"#,
+            r#"<p>x</style>y</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"x"}]},{"t":"Para","c":[{"t":"Str","c":"y"}]}]"#,
+            &[
+                r#"INFO Skipped '</style>' at input line 1 column 5"#,
+                r#"INFO Skipped '</p>' at input line 1 column 14"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r#"<ul><li><em>x</style>y</em></li></ul>"#,
+            r#"[{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"x"}]},{"t":"Plain","c":[{"t":"Str","c":"y"}]}]]}]"#,
+            &[
+                r#"INFO Skipped '<em>' at input line 1 column 9"#,
+                r#"INFO Skipped '</style>' at input line 1 column 14"#,
+                r#"INFO Skipped '</em>' at input line 1 column 23"#,
+            ],
+        ),
+        (
+            r#"html"#,
+            r#"<p><em>x</title>y</em></p>"#,
+            r#"[{"t":"Plain","c":[{"t":"Str","c":"x"}]},{"t":"Plain","c":[{"t":"Str","c":"y"}]}]"#,
+            &[
+                r#"INFO Skipped '<p>' at input line 1 column 1"#,
+                r#"INFO Skipped '<em>' at input line 1 column 4"#,
+                r#"INFO Skipped '</title>' at input line 1 column 9"#,
+                r#"INFO Skipped '</em>' at input line 1 column 18"#,
+                r#"INFO Skipped '</p>' at input line 1 column 23"#,
+            ],
+        ),
+    ]);
+}
