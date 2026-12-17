@@ -4100,7 +4100,7 @@
     },
     {
       "path": "docs/ISSUES.md",
-      "text": "| I-DOCX-03 | DOCX reader (`weavon-docx`) | 103 of 105 Pandoc `readers/docx` testsuite cases pass. The other 2 cases fail because of I-DOCX-05. One `.docx` corpus document (`tika-testword-numbered-list-docx`, 10 of 11 pass) keeps minor differences on a `mark` span containing a line break and `lowerGreek` list continuation/reset. | Partial. 103 of 105 Pandoc DOCX reader testsuite cases pass. |",
+      "text": "| I-DOCX-03 | DOCX reader (`weavon-docx`) | All 105 Pandoc `readers/docx` testsuite cases pass. One `.docx` corpus document (`tika-testword-numbered-list-docx`, 10 of 11 pass) keeps minor differences on a `mark` span containing a line break and `lowerGreek` list continuation/reset. | Partial. 105 of 105 Pandoc DOCX reader testsuite cases pass. |",
       "class": "not-a-fact",
       "reason": "known-issue specification, parser limit, or deliberate difference breakdown"
     },
