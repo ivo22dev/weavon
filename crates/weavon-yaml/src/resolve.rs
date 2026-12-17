@@ -292,12 +292,18 @@ fn split_sign(text: &str) -> (bool, &str) {
 }
 
 const BASE: u64 = 1_000_000_000;
+const LEAF_BITS: u32 = 60;
+const KARATSUBA_MIN_LIMBS: usize = 64;
+const CARRY_ROWS: usize = 16;
+const _: () = assert!((CARRY_ROWS as u128 + 1) * (BASE as u128).pow(2) <= u64::MAX as u128);
 
 fn to_decimal(digits: &str, radix: u32) -> String {
-    let leaf: usize = if radix == 16 { 15 } else { 20 };
+    let leaf = (LEAF_BITS / radix.trailing_zeros()) as usize;
     let mut powers: Vec<Vec<u64>> = Vec::new();
     while leaf << powers.len() < digits.len() {
-        let next = powers.last().map_or_else(|| limbs(1 << 60), |p| mul(p, p));
+        let next = powers
+            .last()
+            .map_or_else(|| limbs(1 << LEAF_BITS), |p| mul(p, p));
         powers.push(next);
     }
     let value = to_limbs(digits.as_bytes(), radix, leaf, &powers);
@@ -336,11 +342,11 @@ fn limbs(mut value: u64) -> Vec<u64> {
 fn mul(a: &[u64], b: &[u64]) -> Vec<u64> {
     let (a, b) = if a.len() <= b.len() { (a, b) } else { (b, a) };
     let mut out = vec![0; a.len() + b.len()];
-    if a.len() < 64 {
+    if a.len() < KARATSUBA_MIN_LIMBS {
         crate::steps::add(a.len() * b.len());
-        for (r, rows) in a.chunks(16).enumerate() {
+        for (r, rows) in a.chunks(CARRY_ROWS).enumerate() {
             for (i, x) in rows.iter().enumerate() {
-                for (o, y) in out.iter_mut().skip(16 * r + i).zip(b) {
+                for (o, y) in out.iter_mut().skip(CARRY_ROWS * r + i).zip(b) {
                     *o += x * y;
                 }
             }

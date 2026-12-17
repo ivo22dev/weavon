@@ -43,7 +43,7 @@ pub(crate) enum RawKind {
 /// One document of the stream.
 pub(crate) struct RawDocument {
     pub(crate) root: Raw,
-    pub(crate) anchor_sizes: Vec<usize>,
+    pub(crate) anchor_name_lengths: Vec<usize>,
 }
 
 type Result<T> = std::result::Result<T, YamlError>;
@@ -83,7 +83,7 @@ pub(crate) fn parse(text: &str, lines: &LineIndex<'_>, limits: Limits) -> Result
         if let Some(root) = root {
             documents.push(RawDocument {
                 root,
-                anchor_sizes: std::mem::take(&mut parser.anchor_sizes),
+                anchor_name_lengths: std::mem::take(&mut parser.anchor_name_lengths),
             });
         }
         match next {
@@ -255,7 +255,7 @@ struct Parser<'a, 'b> {
     pos: usize,
     max_depth: usize,
     anchors: HashMap<String, usize>,
-    anchor_sizes: Vec<usize>,
+    anchor_name_lengths: Vec<usize>,
     path: Vec<Segment>,
     /// The properties in front of a node, for its first key when the node is
     /// a block mapping.
@@ -288,7 +288,7 @@ impl<'a, 'b> Parser<'a, 'b> {
             pos,
             max_depth: limits.max_depth,
             anchors: HashMap::new(),
-            anchor_sizes: Vec::new(),
+            anchor_name_lengths: Vec::new(),
             path: Vec::new(),
             key_props: None,
             flow: FlowState::default(),

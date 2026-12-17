@@ -243,8 +243,8 @@ impl<'a, 'b> Parser<'a, 'b> {
                         };
                         return Err(self.error(at, "expected an anchor name after '&'"));
                     }
-                    let id = self.anchor_sizes.len();
-                    self.anchor_sizes.push(name.chars().count());
+                    let id = self.anchor_name_lengths.len();
+                    self.anchor_name_lengths.push(name.chars().count());
                     self.anchors.insert(name.to_string(), id);
                     props.anchor = Some((name.to_string(), id));
                 }

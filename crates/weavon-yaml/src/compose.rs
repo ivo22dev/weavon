@@ -66,7 +66,7 @@ pub(crate) fn compose(
     lines: &LineIndex<'_>,
     limits: Limits,
 ) -> Result<Node> {
-    let own = own_size(&document.root, &document.anchor_sizes);
+    let own = own_size(&document.root, &document.anchor_name_lengths);
     let mut composer = Composer {
         lines,
         limits,
@@ -78,7 +78,7 @@ pub(crate) fn compose(
     };
     composer
         .anchors
-        .resize_with(document.anchor_sizes.len(), || None);
+        .resize_with(document.anchor_name_lengths.len(), || None);
     let root = composer.walk(document.root, 0, false)?.used;
     Ok(composer.build(root, None))
 }
@@ -86,22 +86,22 @@ pub(crate) fn compose(
 /// The size of a node in the text, as the oracle counts it. It is one for
 /// each node and alias, and one for each character of a scalar, an anchor
 /// name and a full tag.
-fn own_size(raw: &Raw, anchor_sizes: &[usize]) -> usize {
+fn own_size(raw: &Raw, anchor_name_lengths: &[usize]) -> usize {
     let tag = raw.tag.as_deref().map_or(0, full_tag_size);
     let properties = raw
         .anchors
         .iter()
-        .filter_map(|id| anchor_sizes.get(*id))
+        .filter_map(|id| anchor_name_lengths.get(*id))
         .fold(tag, |sum, size| sum.saturating_add(*size));
     let content = match &raw.kind {
         RawKind::Scalar { text, .. } => text.chars().count(),
         RawKind::Alias { .. } => 0,
         RawKind::Sequence(items) => items.iter().fold(0, |sum: usize, item| {
-            sum.saturating_add(own_size(item, anchor_sizes))
+            sum.saturating_add(own_size(item, anchor_name_lengths))
         }),
         RawKind::Mapping(entries) => entries.iter().fold(0, |sum: usize, (k, v)| {
-            sum.saturating_add(own_size(k, anchor_sizes))
-                .saturating_add(own_size(v, anchor_sizes))
+            sum.saturating_add(own_size(k, anchor_name_lengths))
+                .saturating_add(own_size(v, anchor_name_lengths))
         }),
     };
     properties.saturating_add(content).saturating_add(1)
