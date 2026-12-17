@@ -1,5 +1,6 @@
 mod date;
 mod emphasis;
+mod separators;
 
 use std::sync::{Arc, Mutex};
 
