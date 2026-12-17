@@ -161,6 +161,14 @@ fn json_and_dot_are_stable_and_well_formed() {
     assert_eq!(graph, again);
     let json = graph.to_json();
     assert_eq!(json, again.to_json());
+    assert!(json.starts_with(r#"{"schema":"weavon.citations","schema_version":"1.0","#));
+    assert!(
+        graph
+            .documents
+            .iter()
+            .any(|document| document.doi.is_none())
+    );
+    assert!(!json.contains("null"), "{json}");
     let tape = parse_value(&json, 64).unwrap();
     let count = |key: &str| tape.root().lookup(key).unwrap().items().count();
     assert_eq!(count("citations"), graph.citations.len());

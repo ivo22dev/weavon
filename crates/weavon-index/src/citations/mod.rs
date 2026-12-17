@@ -353,12 +353,16 @@ impl CitationGraph {
         Ok(graph)
     }
 
-    /// Writes the graph as one line of JSON with the keys `documents`,
-    /// `citations`, `cross_references` and `unresolved`. The same graph
-    /// gives the same bytes.
+    /// Writes the graph as one line of JSON with the keys `schema`
+    /// (`weavon.citations`), `schema_version`, `documents`, `citations`,
+    /// `cross_references` and `unresolved`. A document with no DOI or no
+    /// arXiv identifier has no `doi` or `arxiv` key. The same graph gives
+    /// the same bytes.
     pub fn to_json(&self) -> String {
         let mut out = JsonWriter::new();
         out.object(|out| {
+            out.field_str("schema", "weavon.citations")
+                .field_str("schema_version", "1.0");
             out.field("documents", |out| {
                 out.array(|out| {
                     for document in &self.documents {
@@ -366,8 +370,12 @@ impl CitationGraph {
                             out.object(|out| {
                                 out.field_str("path", &document.path);
                                 out.field_str("title", &document.title);
-                                out.field_opt_str("doi", document.doi.as_deref());
-                                out.field_opt_str("arxiv", document.arxiv.as_deref());
+                                if let Some(doi) = &document.doi {
+                                    out.field_str("doi", doi);
+                                }
+                                if let Some(arxiv) = &document.arxiv {
+                                    out.field_str("arxiv", arxiv);
+                                }
                             });
                         });
                     }

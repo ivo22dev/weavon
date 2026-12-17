@@ -199,12 +199,15 @@ impl Extraction {
         Some(at)
     }
 
-    /// Writes the extraction as one line of JSON with the keys `data`,
-    /// `evidence`, `missing_required` and `conflicts`. The same extraction
-    /// gives the same bytes.
+    /// Writes the extraction as one line of JSON with the keys `schema`
+    /// (`weavon.fields`), `schema_version`, `data`, `evidence`,
+    /// `missing_required` and `conflicts`. The same extraction gives the
+    /// same bytes.
     pub fn to_json(&self) -> String {
         let mut out = JsonWriter::new();
         out.object(|out| {
+            out.field_str("schema", "weavon.fields")
+                .field_str("schema_version", "1.0");
             out.field("data", |out| write_value(out, &self.data));
             out.field("evidence", |out| {
                 out.array(|out| {
