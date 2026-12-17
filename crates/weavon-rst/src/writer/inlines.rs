@@ -457,9 +457,13 @@ impl Writer<'_> {
         {
             if !self.link_urls.iter().any(|(k, _)| k == plain.as_str()) {
                 self.link_urls.push((plain.into_string(), url.to_string()));
-                self.links.push(
-                    literal(".. _") + text.clone() + literal(crate::concat_slices(&[": ", url])),
-                );
+                let name = if text.render(None).contains(':') {
+                    wrap("`", text.clone(), "`")
+                } else {
+                    text.clone()
+                };
+                self.links
+                    .push(literal(".. _") + name + literal(crate::concat_slices(&[": ", url])));
             }
             return Ok(wrap("`", text, "`_"));
         }
