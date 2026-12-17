@@ -29,10 +29,15 @@ fn row(cells: &[&str]) -> String {
     format!(r#"[["",[],[]],[{}]]"#, cells.join(","))
 }
 
-/// A table with one body. Each row is a list of cells, and each cell is a
-/// list of blocks in JSON.
-fn table(columns: usize, head: &[&[&str]], body_head: &[&[&str]], body: &[&[&str]]) -> String {
-    let rows = |rows: &[&[&str]]| {
+type JsonCells<'a> = &'a [&'a str];
+
+fn table(
+    columns: usize,
+    head: &[JsonCells],
+    body_head: &[JsonCells],
+    body: &[JsonCells],
+) -> String {
+    let rows = |rows: &[JsonCells]| {
         rows.iter()
             .map(|cells| row(cells))
             .collect::<Vec<_>>()

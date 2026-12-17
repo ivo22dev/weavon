@@ -545,8 +545,8 @@ impl<'a> Render<'a> {
                 ends_with_space = text.ends_with(' ');
                 let spaces = LoneSpaces {
                     after_space,
-                    at_start: prev.is_none(),
-                    drop: self.in_heading,
+                    starts_inlines: prev.is_none(),
+                    drop_line_end_spaces: self.in_heading,
                     at_line_end: matches!(next_node, None | Some(Inline::SoftBreak)),
                 };
                 escape(&text, after_markup, trailing_dollar, line_start, spaces)
@@ -743,8 +743,7 @@ impl<'a> Render<'a> {
 /// `line_start` tells whether the text itself starts a line.
 ///
 /// Each lone space becomes a breakable space, so that a line can wrap
-/// there, as Pandoc does. The layout drops a breakable space at the end of
-/// a line. See [`LoneSpaces`].
+/// there, as Pandoc does.
 fn escape(
     text: &str,
     after_markup: bool,
@@ -767,11 +766,11 @@ fn escape(
         let line_end = rest.starts_with('\n') || (rest.is_empty() && spaces.at_line_end);
         // Pandoc keeps a space that starts a line or the inlines, unless the
         // line also ends there.
-        let kept = line_space || (offset == 0 && spaces.at_start);
+        let kept = line_space || (offset == 0 && spaces.starts_inlines);
         let lone = c == ' ' && !after_space && (line_end || !kept);
         after_space = c == ' ';
         let bracket_before = std::mem::replace(&mut after_bracket, c == ']');
-        if lone && line_end && spaces.drop {
+        if lone && line_end && spaces.drop_line_end_spaces {
             continue;
         }
         if lone {
@@ -812,17 +811,12 @@ fn starts_with_space(group: &[Inline]) -> bool {
     matches!(group.first(), Some(Inline::Space)) || first == Some(' ')
 }
 
-/// Where the text of [`escape`] sits, to find its lone spaces. A space is
-/// lone when no other space comes right before it.
+/// Where the text of [`escape`] sits, to find its lone spaces.
 #[derive(Clone, Copy, Default)]
 struct LoneSpaces {
-    /// A space comes right before the text.
     after_space: bool,
-    /// The text starts the inlines.
-    at_start: bool,
-    /// Drop a lone space before a newline in the text, and at the end of the
-    /// text when the line ends there.
-    drop: bool,
+    starts_inlines: bool,
+    drop_line_end_spaces: bool,
     /// The line ends after the text: nothing or a soft break follows it.
     at_line_end: bool,
 }

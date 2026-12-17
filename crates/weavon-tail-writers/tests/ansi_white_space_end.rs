@@ -1,5 +1,4 @@
-//! Checks the line break at the end of the ANSI output after a last line
-//! that holds only white space. The expected values are the output of
+//! The expected values are the output of
 //! <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
 
 use weavon_ast::{Attr, Block, Inline, Meta, Pandoc};

@@ -1,6 +1,5 @@
-//! Checks raw `ansi` content in the ANSI writer. In compat mode the writer
-//! leaves it out, as <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> does. The expected compat values are
-//! the output of Pandoc 3.14. Native mode writes the raw text.
+//! The expected compat values are the output of
+//! <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
 
 use weavon_ast::{Block, Format, Inline, Meta, Pandoc};
 use weavon_core::{CompatMode, Context, Output, WriterOptions};

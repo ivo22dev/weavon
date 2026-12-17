@@ -156,17 +156,13 @@ fn inlines_write_nothing(items: &[Inline], raw_ansi: bool) -> bool {
     })
 }
 
-/// How the last line of some inlines ends.
-enum End {
-    /// The inlines write no text.
+enum InlinesEnd {
     Nothing,
-    /// The inlines write only breakable white space and line breaks.
-    White,
-    /// The inlines write text. `true` when a line break follows the last text.
-    Text(bool),
+    WhiteSpace,
+    Text { line_break_after: bool },
 }
 
-fn inlines_end(items: &[Inline], raw_ansi: bool) -> End {
+fn inlines_end(items: &[Inline], raw_ansi: bool) -> InlinesEnd {
     let mut white = false;
     let mut broken = false;
     let mut levels = vec![items.iter()];
@@ -177,20 +173,27 @@ fn inlines_end(items: &[Inline], raw_ansi: bool) -> End {
         };
         match item {
             Inline::Space | Inline::SoftBreak => white = true,
-            Inline::LineBreak if !white && !broken => return End::Text(true),
+            Inline::LineBreak if !white && !broken => {
+                return InlinesEnd::Text {
+                    line_break_after: true,
+                };
+            }
             Inline::LineBreak => broken = true,
             Inline::Span(b) => levels.push(b.1.iter()),
             Inline::Cite(b) => levels.push(b.1.iter()),
             _ if inlines_write_nothing(std::slice::from_ref(item), raw_ansi) => {}
-            _ if broken => return End::Text(true),
-            _ if white => return End::Text(false),
-            _ => return End::Text(inlines_end_with_line_break(std::slice::from_ref(item))),
+            _ => {
+                return InlinesEnd::Text {
+                    line_break_after: broken
+                        || !white && inlines_end_with_line_break(std::slice::from_ref(item)),
+                };
+            }
         }
     }
     if white || broken {
-        End::White
+        InlinesEnd::WhiteSpace
     } else {
-        End::Nothing
+        InlinesEnd::Nothing
     }
 }
 
@@ -286,7 +289,7 @@ struct Renderer<'a> {
     registry: Option<Cow<'static, weavon_highlight::Registry>>,
     padding: usize,
     table_limit_exceeded: bool,
-    /// Native mode writes raw `ansi` content. Pandoc leaves it out.
+    /// Pandoc leaves out raw `ansi` content.
     raw_ansi: bool,
 }
 
@@ -423,28 +426,28 @@ impl Renderer<'_> {
                 Block::CodeBlock(_) => Some(false),
                 Block::Plain(items) | Block::Para(items) => match inlines_end(items, self.raw_ansi)
                 {
-                    End::Nothing => None,
-                    End::White => {
+                    InlinesEnd::Nothing => None,
+                    InlinesEnd::WhiteSpace => {
                         white = true;
                         None
                     }
-                    End::Text(breaks) => Some(breaks),
+                    InlinesEnd::Text { line_break_after } => Some(line_break_after),
                 },
                 Block::LineBlock(lines) => match lines.split_last() {
                     None => None,
                     Some((last, _)) if last.is_empty() => Some(true),
                     Some((last, rest)) => match inlines_end(last, self.raw_ansi) {
-                        End::White
+                        InlinesEnd::WhiteSpace
                             if !rest.iter().any(|line| {
-                                matches!(inlines_end(line, self.raw_ansi), End::Text(_))
+                                matches!(inlines_end(line, self.raw_ansi), InlinesEnd::Text { .. })
                             }) =>
                         {
                             white = true;
                             None
                         }
-                        End::White => Some(true),
-                        End::Nothing => Some(false),
-                        End::Text(breaks) => Some(breaks),
+                        InlinesEnd::WhiteSpace => Some(true),
+                        InlinesEnd::Nothing => Some(false),
+                        InlinesEnd::Text { line_break_after } => Some(line_break_after),
                     },
                 },
                 Block::BulletList(items) => {

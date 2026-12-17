@@ -1,7 +1,4 @@
-//! Checks how the Djot writer writes spaces, as Pandoc does. A space with no
-//! space right before it is a breakable space, and each further space of a
-//! run is a literal space. This holds for space nodes and for the spaces in
-//! the text of a string.
+//! Checks how the Djot writer writes spaces, as Pandoc does.
 
 use weavon_ast::{Attr, Block, Inline, Meta, Pandoc, Target};
 use weavon_core::{Context, WrapOption, WriterOptions};

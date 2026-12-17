@@ -347,8 +347,6 @@ struct Renderer<'a> {
     names: Vec<(String, String)>,
     strikeout: bool,
     link_label: bool,
-    /// The output bytes that the `@multitable` lines can still use, or
-    /// `None` when they used more than the output size limit.
     output_left: Option<usize>,
 }
 
@@ -616,10 +614,8 @@ impl Renderer<'_> {
         (hcat(out), final_line)
     }
 
-    /// Returns the longest text of each column for the `@multitable` line.
-    /// The line holds the text of each nested table again, so the output
-    /// doubles with each level. The text counts against the output size
-    /// limit, and the result is `None` past the limit.
+    /// The `@multitable` line holds the text of each nested table again, so
+    /// the output doubles with each level.
     fn prototypes(&mut self, rows: &[(bool, Vec<Doc>)], columns: usize) -> Option<Vec<String>> {
         let mut prototypes = vec![String::new(); columns];
         for (_, cells) in rows {

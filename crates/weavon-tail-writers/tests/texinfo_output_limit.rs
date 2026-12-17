@@ -1,12 +1,13 @@
 //! Checks that the Texinfo writer stops nested tables at the output size
-//! limit. Each table level writes the text of the level in it twice.
+//! limit.
 
 use weavon_ast::Block;
 use weavon_core::{Context, WriterOptions};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-/// Nests `depth` tables of one cell each around a paragraph.
+const DOCUMENT_AND_PARAGRAPH_LEVELS: usize = 2;
+
 fn nested_tables(depth: usize) -> TestResult<weavon_ast::Pandoc> {
     let json = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Table","c":[["",[],[]],[null,[]],[[{"t":"AlignDefault"},{"t":"ColWidthDefault"}]],[["",[],[]],[]],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Para","c":[{"t":"Str","c":"x"}]}]]]]]]],[["",[],[]],[]]]}]}"#;
     let mut doc = weavon_ast::json::from_json(json)?;
@@ -37,8 +38,7 @@ fn write(doc: &weavon_ast::Pandoc, max_output_size: u64) -> TestResult<String> {
 
 #[test]
 fn nested_tables_stop_with_the_output_size_error() -> TestResult {
-    // The document and the paragraph use two levels of the nesting limit.
-    let depth = Context::pure().limits.max_nesting_depth - 2;
+    let depth = Context::pure().limits.max_nesting_depth - DOCUMENT_AND_PARAGRAPH_LEVELS;
     for depth in [16, depth] {
         let doc = nested_tables(depth)?;
         let Err(error) = write(&doc, 64 << 10) else {

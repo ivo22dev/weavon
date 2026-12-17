@@ -1,6 +1,5 @@
 //! Checks the blank lines between the blocks of a Vimdoc list item when some
-//! blocks write nothing, as Pandoc does. A block that writes nothing keeps
-//! the blank line that the block before it asks for.
+//! blocks write nothing, as Pandoc does.
 
 use weavon_ast::{
     Attr, Block, Caption, Inline, Meta, Pandoc, Table, TableBody, TableFoot, TableHead,

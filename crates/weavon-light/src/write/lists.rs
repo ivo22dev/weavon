@@ -161,7 +161,7 @@ impl<'a, 'd> State<'a, 'd> {
                         item.above_blank(body)
                     };
                 }
-                blank_before = vimdoc_blank_after(block).unwrap_or(blank_before);
+                blank_before = vimdoc_blank_after(block, blank_before);
             }
             if blocks.is_empty() {
                 // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> keeps the space after the marker of an empty
@@ -496,10 +496,7 @@ fn haddock_ends_plain(blocks: &[Block]) -> bool {
     }
 }
 
-/// Tells whether the text of `block` in a Vimdoc item ends with a blank
-/// line, or `None` when the block writes nothing. Plain text, code and a line
-/// block end without one.
-fn vimdoc_blank_after(block: &Block) -> Option<bool> {
+fn vimdoc_blank_after(block: &Block, blank_before: bool) -> bool {
     let mut levels = vec![std::slice::from_ref(block).iter()];
     while let Some(level) = levels.last_mut() {
         let Some(block) = level.next_back() else {
@@ -509,14 +506,12 @@ fn vimdoc_blank_after(block: &Block) -> Option<bool> {
         match block {
             Block::Div(b) => levels.push(b.1.iter()),
             Block::Plain(items) if items.is_empty() => {}
-            Block::Plain(_) | Block::CodeBlock(..) | Block::LineBlock(_) => return Some(false),
-            Block::Figure(b) if matches!(b.1.long.last(), Some(Block::Plain(_))) => {
-                return Some(false);
-            }
-            _ => return Some(true),
+            Block::Plain(_) | Block::CodeBlock(..) | Block::LineBlock(_) => return false,
+            Block::Figure(b) if matches!(b.1.long.last(), Some(Block::Plain(_))) => return false,
+            _ => return true,
         }
     }
-    None
+    blank_before
 }
 
 fn writes_blank_line_when_empty(block: &Block) -> bool {
