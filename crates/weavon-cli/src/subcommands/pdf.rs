@@ -71,12 +71,12 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
         .map_err(|e| weavon::error::io_error(file, "readFile", &e))?;
     let hash = weavon::shared::sha256_hex(&bytes);
     if expected.is_some_and(|value| !hash.eq_ignore_ascii_case(value)) {
-        return Err(Error::Pdf(
+        return Err(Error::App(
             "The SHA-256 digest does not match the file.".into(),
         ));
     }
-    let version =
-        Version::from_header(&bytes).ok_or_else(|| Error::Pdf("Invalid PDF header.".into()))?;
+    let version = Version::from_header(&bytes)
+        .ok_or_else(|| Error::App("The file has no PDF header.".into()))?;
     let pages = weavon_pdf::pdf_page_count(&bytes)?;
     let len = bytes.len();
     crate::write_stdout(

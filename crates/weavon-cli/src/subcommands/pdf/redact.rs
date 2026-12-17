@@ -2,10 +2,12 @@ use std::path::Path;
 
 use weavon::byte_source::{ByteSource, SliceSource};
 use weavon::{Error, Result};
-use weavon_cos::{LeakPlace, ObjRef, Rect, RedactTarget, RedactionReport, verify_redaction};
+use weavon_cos::{
+    CosError, LeakPlace, ObjRef, Rect, RedactTarget, RedactionReport, verify_redaction,
+};
 
 use super::MAX_BYTES;
-use super::edit::{limits, pdf, read};
+use super::edit::{failed, limits, read};
 use super::flags::{Flags, usage};
 
 pub(super) fn targets<'a>(flags: &Flags<'a>) -> Result<(Vec<RedactTarget>, Vec<&'a str>)> {
@@ -53,7 +55,9 @@ pub(super) fn check(args: &[String]) -> Result<i32> {
         return Err(usage());
     }
     let source = SliceSource(read(Path::new(file), MAX_BYTES)?);
-    if let Some(lines) = findings(&source, &terms)? {
+    let report = findings(&source, &terms)
+        .map_err(|e| failed(format_args!("cannot check {file} because {e}")))?;
+    if let Some(lines) = report {
         let text = format!("The file did not pass the redaction check.\n{lines}");
         return Err(Error::App(text.into()));
     }
@@ -61,8 +65,11 @@ pub(super) fn check(args: &[String]) -> Result<i32> {
     Ok(0)
 }
 
-pub(super) fn findings(source: &dyn ByteSource, terms: &[&str]) -> Result<Option<String>> {
-    let report = verify_redaction(source, terms, limits(false)).map_err(pdf)?;
+pub(super) fn findings(
+    source: &dyn ByteSource,
+    terms: &[&str],
+) -> std::result::Result<Option<String>, CosError> {
+    let report = verify_redaction(source, terms, limits(false))?;
     if report.clean && report.unchecked.is_empty() {
         return Ok(None);
     }
