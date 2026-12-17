@@ -113,3 +113,33 @@ fn a_line_breaks_at_a_space_in_a_string_like_pandoc() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_space_after_a_soft_break_stays_breakable_like_pandoc() -> TestResult {
+    let soft = || Inline::SoftBreak;
+    let cases = [
+        (vec![s("aa"), soft(), Inline::Space, s("bb")], 3, "aa \nbb"),
+        (vec![s("aa"), soft(), s(" bb")], 3, "aa \nbb"),
+        (
+            vec![s("aa"), soft(), Inline::Space, Inline::Space, s("bb")],
+            3,
+            "aa \n bb",
+        ),
+        (vec![s("a"), soft(), Inline::Space], 72, "a "),
+        (vec![s("a"), soft(), s(" ")], 72, "a "),
+        (
+            vec![s("a"), soft(), Inline::Space, soft(), s("b")],
+            72,
+            "a  b",
+        ),
+    ];
+    for (items, columns, expected) in cases {
+        let output = write(para(items.clone()), columns, WrapOption::WrapAuto)?;
+        assert_eq!(
+            output,
+            format!("{expected}\n"),
+            "{items:?} at {columns} columns"
+        );
+    }
+    Ok(())
+}
