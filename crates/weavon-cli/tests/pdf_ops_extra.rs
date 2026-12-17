@@ -690,6 +690,102 @@ fn redact_by_region_and_in_place_keeps_an_undo_copy() {
     work.fails(&["pdf", "verify-redaction", "input.pdf", "--term", "Hello"]);
 }
 
+fn clipped_pdf() -> Vec<u8> {
+    let content = b"q 0 0 1 1 re W n BT /F1 12 Tf 300 300 Td (Clipped) Tj ET Q \
+        BT /F1 12 Tf 72 700 Td (Hello Zebra42 world) Tj ET";
+    build(&[
+        (1, "<</Type /Catalog /Pages 2 0 R>>", None),
+        (2, "<</Type /Pages /Kids [3 0 R] /Count 1>>", None),
+        (
+            3,
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R \
+             /Resources <</Font <</F1 5 0 R>>>>>>",
+            None,
+        ),
+        (4, "", Some(&content[..])),
+        (5, FONT, None),
+    ])
+}
+
+#[test]
+fn verify_redaction_finds_a_clipped_or_overlapping_glyph_in_a_rect() {
+    let work = Work::new("area");
+    let input = clipped_pdf();
+    work.write("input.pdf", &input);
+    let clipped = "1:290,290,400,320";
+    let descender = "1:72,697,80,698";
+    for rect in [clipped, descender] {
+        let error = work.fails(&["pdf", "verify-redaction", "input.pdf", "--rect", rect]);
+        assert_eq!(
+            error,
+            "The file did not pass the redaction check.\nArea 1 of page 1 still holds content.\n"
+        );
+    }
+    let report = work.ok(&[
+        "pdf",
+        "verify-redaction",
+        "input.pdf",
+        "--rect",
+        "1:0,0,50,50",
+    ]);
+    assert_eq!(
+        report,
+        "No term or area content remains, and each object was checked.\n"
+    );
+    let error = work.fails(&[
+        "pdf",
+        "verify-redaction",
+        "input.pdf",
+        "--term",
+        "clipped",
+        "--rect",
+        "1:0,0,50,50",
+        "--rect",
+        clipped,
+    ]);
+    assert_eq!(
+        error,
+        "The file did not pass the redaction check.\n\
+         Term 1 remains at byte offset 311.\n\
+         Term 1 remains in the data of stream 4 0.\n\
+         Term 1 remains in the text of page 1.\n\
+         Area 2 of page 1 still holds content.\n"
+    );
+    let error = work.fails(&[
+        "pdf",
+        "verify-redaction",
+        "input.pdf",
+        "--rect",
+        "2:0,0,9,9",
+    ]);
+    assert!(
+        error.starts_with("Cannot check input.pdf because "),
+        "{error}"
+    );
+    work.ok(&[
+        "pdf",
+        "redact",
+        "input.pdf",
+        "--rect",
+        clipped,
+        "--rect",
+        descender,
+        "-o",
+        "area.pdf",
+    ]);
+    work.ok(&[
+        "pdf",
+        "verify-redaction",
+        "area.pdf",
+        "--rect",
+        clipped,
+        "--rect",
+        descender,
+    ]);
+    work.fails(&["pdf", "verify-redaction", "area.pdf", "--term", "Zebra42"]);
+    work.untouched("input.pdf", &input);
+}
+
 #[test]
 fn a_redaction_that_cannot_read_a_stream_is_refused() {
     let work = Work::new("unchecked");
