@@ -9,7 +9,7 @@ use weavon_core::{Context, FormatSpec, ReaderOptions, Sources};
 /// messages, each as `LEVEL TEXT`.
 type Case<'a> = (&'a str, &'a str, &'a str, &'a [&'a str]);
 
-/// Reads each input as the program does, with a final newline and one more.
+/// Reads each input as the program reads a file with that text.
 fn assert_cases(cases: &[Case]) {
     let mut failures = Vec::new();
     for &(format, input, blocks, messages) in cases {
@@ -18,10 +18,9 @@ fn assert_cases(cases: &[Case]) {
             .extensions()
             .unwrap_or_else(|error| unreachable!("{format}: {error}"));
         let mut context = Context::pure();
-        let text = format!("{}\n", input.strip_suffix('\n').unwrap_or(input)) + "\n";
-        let actual = match crate::read(&Sources::from_text(&text), &options, &mut context) {
+        let actual = match crate::read(&Sources::from_text(input), &options, &mut context) {
             Ok(doc) => json::value_to_json(&doc.blocks),
-            Err(error) => format!("ERROR: {error}"),
+            Err(error) => format!("ERROR: {error}").trim_end().to_owned(),
         };
         let logs: Vec<String> = context
             .log()
@@ -223,6 +222,33 @@ fn a_carriage_return_is_a_space_in_a_special_text() {
                 r#""},{"t":"SoftBreak"},{"t":"Str","c":"b"}],["x",""]]},{"t":"Str","c":"a"},{"t":"SoftBreak"},{"t":"Str","c":"b"}]}]"#
             ),
             &[],
+        ),
+    ]);
+}
+
+// I-HTMLR-17 and I-HTMLR-18: a `q` that fails on a code element, a link or
+// a `math` element without an end stops the program with the end of the
+// input as the position, so the error text is empty.
+#[test]
+fn a_failed_quotation_reports_the_end_of_the_input() {
+    assert_cases(&[
+        (r#"html"#, r#"<q><samp>"#, r#"ERROR:"#, &[]),
+        (
+            r#"html"#,
+            r#"<p>a <q>b <code alt="a"> a b"#,
+            r#"ERROR:"#,
+            &[],
+        ),
+        (r#"html"#, r#"<q><a>x"#, r#"ERROR:"#, &[]),
+        (r#"html"#, r#"<q><math alt="a">a b</q>"#, r#"ERROR:"#, &[]),
+        (
+            r#"html"#,
+            r#"<q><style>x</q>"#,
+            r#"[{"t":"Plain","c":[{"t":"Quoted","c":[{"t":"DoubleQuote"},[]]}]},{"t":"Plain","c":[{"t":"Str","c":"x"}]}]"#,
+            &[
+                r#"INFO Skipped '<style>' at input line 1 column 4"#,
+                r#"INFO Skipped '</q>' at input line 1 column 12"#,
+            ],
         ),
     ]);
 }
