@@ -533,13 +533,22 @@ impl Renderer<'_> {
     /// end after it. <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> ends a document at the `@end float` of a
     /// captioned table.
     fn table_with_caption(&mut self, table: &Table, caption: Option<Doc>) -> (Doc, bool) {
+        // Pandoc writes only the first head row as `@headitem`, and leaves
+        // that row out when no cell has content.
+        let heading = table
+            .head
+            .rows
+            .first()
+            .map(|row| row.cells.iter().any(|cell| !cell.content.is_empty()));
+        let skip = usize::from(heading == Some(false));
         let mut rows = Vec::new();
-        for (head, row) in super::rows(table) {
+        for (index, (_, row)) in super::rows(table).into_iter().enumerate().skip(skip) {
+            let head = index == 0 && heading == Some(true);
             let mut cells = Vec::with_capacity(row.cells.len());
             for cell in &row.cells {
                 let content = match cell.content.as_slice() {
                     [Block::Plain(items) | Block::Para(items)] => self.inlines(items),
-                    _ => chomp(self.blocks(&cell.content)),
+                    _ => self.inner_blocks(&cell.content).0,
                 };
                 cells.push(content);
             }
