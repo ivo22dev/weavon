@@ -379,3 +379,49 @@ fn numbering_of_a_style_comes_before_the_style_and_direct_numbering_after_it() {
         "the style indent wins over its own numbering, a direct numbering wins over the style"
     );
 }
+
+#[test]
+fn a_legal_level_writes_each_number_of_its_label_in_decimal() {
+    let level = |ilvl: u8, format: &str, text: &str, legal: &str| {
+        format!(
+            r#"<w:lvl w:ilvl="{ilvl}"><w:start w:val="1"/><w:numFmt w:val="{format}"/>{legal}<w:lvlText w:val="{text}"/></w:lvl>"#
+        )
+    };
+    let numbering = [
+        r#"<w:abstractNum w:abstractNumId="1">"#.to_owned(),
+        level(0, "upperRoman", "Article %1", ""),
+        level(1, "lowerRoman", "%1.%2", "<w:isLgl/>"),
+        level(2, "none", "%1.%2.%3", "<w:isLgl/>"),
+        level(3, "lowerLetter", "(%4)", ""),
+        r#"</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>"#.to_owned(),
+    ]
+    .concat();
+    let item = |ilvl: u8| {
+        format!(
+            r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{ilvl}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Text</w:t></w:r></w:p>"#
+        )
+    };
+    let body = [0, 0, 1, 2, 3].map(item).concat();
+    let (_, scene) = read_word(&word_docx(&body, "", &numbering));
+    let labels: Vec<Option<&str>> = list_paras(&scene)
+        .into_iter()
+        .map(|(label, ..)| label)
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            Some("Article I"),
+            Some("Article II"),
+            Some("2.1"),
+            Some("2.1."),
+            Some("(a)")
+        ],
+        "a legal level writes the higher levels and its own level in decimal, and a level of the format none stays empty"
+    );
+}
+
+#[test]
+fn a_document_with_no_default_tab_stop_gets_one_every_half_inch() {
+    let (_, scene) = read_word(&word_docx("<w:p/>", "", ""));
+    assert_eq!(scene.settings().default_tab, Length::twips(720));
+}
