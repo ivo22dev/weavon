@@ -425,3 +425,52 @@ fn a_document_with_no_default_tab_stop_gets_one_every_half_inch() {
     let (_, scene) = read_word(&word_docx("<w:p/>", "", ""));
     assert_eq!(scene.settings().default_tab, Length::twips(720));
 }
+
+#[test]
+fn each_block_of_a_table_cell_gets_the_format_of_its_word_paragraph() {
+    let para = |ppr: &str, text: &str| {
+        format!(r#"<w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#)
+    };
+    let first = para(
+        r#"<w:jc w:val="center"/><w:spacing w:after="240"/>"#,
+        "First",
+    );
+    let second = para(
+        r#"<w:jc w:val="right"/><w:spacing w:before="120"/>"#,
+        "Second",
+    );
+    let only = para("", "Only");
+    let body = format!(
+        r#"<w:tbl><w:tblGrid><w:gridCol w:w="1800"/><w:gridCol w:w="1800"/></w:tblGrid><w:tr><w:tc>{first}{second}</w:tc><w:tc><w:p/>{only}</w:tc></w:tr></w:tbl>"#
+    );
+    let (_, scene) = read_word(&word_docx(&body, "", ""));
+    let abs = |twips| Space::Abs {
+        length: Length::twips(twips),
+    };
+    let blocks: Vec<_> = scene
+        .mirror()
+        .iter()
+        .filter_map(|node| {
+            let Slot::Cell { row, col } = node.slot else {
+                return None;
+            };
+            let para = scene.para(scene.attach_paras(node.attach.as_ref()?).next()?);
+            let RunKind::Text { text } = &para.runs.first()?.kind else {
+                return None;
+            };
+            let format = scene.para_format(para.format);
+            let place = (row, col, node.index, text.to_string());
+            Some((place, format.align, format.space_before, format.space_after))
+        })
+        .collect();
+    let place = |col, index, text: &str| (0, col, index, text.to_owned());
+    assert_eq!(
+        blocks,
+        [
+            (place(0, 0, "First"), Align::Center, abs(0), abs(240)),
+            (place(0, 1, "Second"), Align::End, abs(120), abs(0)),
+            (place(1, 0, "Only"), Align::Start, abs(0), abs(0)),
+        ],
+        "each block of a cell has its paragraph, and the empty paragraph is left out"
+    );
+}
