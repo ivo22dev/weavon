@@ -1,7 +1,6 @@
 use std::ffi::c_char;
 use std::ptr;
 
-use weavon::document_tools::DEFAULT_TOKENS;
 use weavon::rag::ChunkOptions;
 
 use crate::call::{Failure, check_input, guarded};
@@ -132,8 +131,8 @@ pub unsafe extern "C" fn weavon_inspect(
 
 /// Returns the text of a document, or of the block at `address`, as JSON.
 ///
-/// `tokens` caps the text; 0 means 4,000. `envelope` not 0 puts the text in
-/// an untrusted-content envelope.
+/// `tokens` caps the text, and 0 gives an empty text. `envelope` not 0 puts
+/// the text in an untrusted-content envelope.
 ///
 /// # Safety
 ///
@@ -167,7 +166,7 @@ pub unsafe extern "C" fn weavon_extract(
         |(request, address)| {
             let tool = Tool::Extract {
                 address,
-                tokens: if tokens == 0 { DEFAULT_TOKENS } else { tokens },
+                tokens,
                 envelope: envelope != 0,
             };
             run_tool(&request, tool)

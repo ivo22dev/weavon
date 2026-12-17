@@ -704,10 +704,6 @@ class WeavonClient:
         The other arguments have the meaning of ``inspect``.
         """
         tokens = _size(tokens, "tokens")
-        if tokens == 0:
-            raise WeavonInvalidArgError(
-                f"tokens must be from 1 to {_SIZE_MAX}, not 0.", _ERR_INVALID_ARG
-            )
         self._require("weavon_extract", "extract")
         raw = self._document_call(
             "weavon_extract", source, _c_string(address, "address"), tokens, int(bool(envelope)),

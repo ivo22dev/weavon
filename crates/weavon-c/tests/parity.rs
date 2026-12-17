@@ -10,6 +10,7 @@ use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 use std::ptr;
 
+use weavon::document_tools::DEFAULT_TOKENS;
 use weavon_ast::json::{JsonKind, JsonValue, parse_value, write_escaped_str};
 use weavon_c::{
     WEAVON_OK, WeavonResult, weavon_check, weavon_chunk_ex, weavon_document_options_default,
@@ -102,11 +103,25 @@ fn results(
             ("inspect", take(weavon_inspect(data, len, &options))),
             (
                 "extract",
-                take(weavon_extract(data, len, ptr::null(), 0, 0, &options)),
+                take(weavon_extract(
+                    data,
+                    len,
+                    ptr::null(),
+                    DEFAULT_TOKENS,
+                    0,
+                    &options,
+                )),
             ),
             (
                 "extract_address",
-                take(weavon_extract(data, len, address.as_ptr(), 0, 0, &options)),
+                take(weavon_extract(
+                    data,
+                    len,
+                    address.as_ptr(),
+                    DEFAULT_TOKENS,
+                    0,
+                    &options,
+                )),
             ),
             ("check", take(weavon_check(data, len, &options))),
             (

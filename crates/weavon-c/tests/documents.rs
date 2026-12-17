@@ -8,6 +8,7 @@
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 
+use weavon::document_tools::DEFAULT_TOKENS;
 use weavon_ast::json::{JsonKind, JsonValue, parse_value};
 use weavon_c::{
     WEAVON_ERR_CANCELLED, WEAVON_ERR_INVALID_ARG, WEAVON_ERR_TIMEOUT, WEAVON_OK, WeavonCancelToken,
@@ -266,12 +267,12 @@ fn a_pdf_has_no_block_addresses() {
     let json = inspect(&pdf, &options).ok();
     assert_eq!(at(&json, &["format"]).unwrap(), "pdf");
     assert!(!json.contains("\"address\""), "{json}");
-    let whole = extract(&pdf, None, 0, false, &options).ok();
+    let whole = extract(&pdf, None, DEFAULT_TOKENS, false, &options).ok();
     assert!(
         at(&whole, &["text"]).unwrap().contains("Some text."),
         "{whole}"
     );
-    let block = extract(&pdf, Some("b1"), 0, false, &options);
+    let block = extract(&pdf, Some("b1"), DEFAULT_TOKENS, false, &options);
     assert_eq!(block.status, WEAVON_ERR_INVALID_ARG);
     assert_eq!(
         block.error,
@@ -281,7 +282,7 @@ fn a_pdf_has_no_block_addresses() {
 
 #[test]
 fn extract_gives_the_source_text_of_the_whole_document() {
-    let json = extract(DOC, None, 0, false, &Options::markdown()).ok();
+    let json = extract(DOC, None, DEFAULT_TOKENS, false, &Options::markdown()).ok();
     assert_eq!(
         at(&json, &["text"]).unwrap(),
         std::str::from_utf8(DOC).unwrap()
@@ -294,7 +295,14 @@ fn extract_gives_the_source_text_of_the_whole_document() {
 #[test]
 fn extract_gives_the_text_of_one_block() {
     for address in ["b2", "notes.md#b2"] {
-        let json = extract(DOC, Some(address), 0, false, &Options::markdown()).ok();
+        let json = extract(
+            DOC,
+            Some(address),
+            DEFAULT_TOKENS,
+            false,
+            &Options::markdown(),
+        )
+        .ok();
         assert_eq!(at(&json, &["text"]).unwrap(), "Some text.");
         assert_eq!(at(&json, &["address"]).unwrap(), "notes.md#b2");
     }
@@ -314,7 +322,7 @@ fn extract_rejects_an_address_that_it_cannot_resolve() {
         ),
     ];
     for (address, message) in cases {
-        let taken = extract(DOC, Some(address), 0, false, &options);
+        let taken = extract(DOC, Some(address), DEFAULT_TOKENS, false, &options);
         assert_eq!(taken.status, WEAVON_ERR_INVALID_ARG, "{address}");
         assert_eq!(taken.error, message);
     }
@@ -335,8 +343,16 @@ fn extract_caps_the_text_at_the_token_limit() {
 }
 
 #[test]
+fn extract_with_a_cap_of_0_tokens_gives_an_empty_text() {
+    let json = extract(DOC, None, 0, false, &Options::markdown()).ok();
+    assert_eq!(at(&json, &["text"]).unwrap(), "");
+    assert_eq!(at(&json, &["tokens"]).unwrap(), "0");
+    assert_eq!(at(&json, &["truncated"]).unwrap(), "true");
+}
+
+#[test]
 fn extract_can_put_the_text_in_an_untrusted_content_envelope() {
-    let json = extract(DOC, Some("b2"), 0, true, &Options::markdown()).ok();
+    let json = extract(DOC, Some("b2"), DEFAULT_TOKENS, true, &Options::markdown()).ok();
     let text = at(&json, &["text"]).unwrap();
     let first = text.lines().next().unwrap();
     assert!(first.starts_with("<<<"), "{text}");
@@ -350,7 +366,7 @@ fn extract_can_put_the_text_in_an_untrusted_content_envelope() {
         text.lines().last().unwrap().starts_with("<<<END_"),
         "{text}"
     );
-    let again = extract(DOC, Some("b2"), 0, true, &Options::markdown()).ok();
+    let again = extract(DOC, Some("b2"), DEFAULT_TOKENS, true, &Options::markdown()).ok();
     assert_eq!(again, json);
 }
 
@@ -432,7 +448,10 @@ fn each_call(
     options.cancel_token = token;
     vec![
         ("inspect", inspect(input, &options)),
-        ("extract", extract(input, None, 0, false, &options)),
+        (
+            "extract",
+            extract(input, None, DEFAULT_TOKENS, false, &options),
+        ),
         ("check", check(input, &options)),
         ("chunk_ex", chunk_ex(input, 500, 0, &options)),
         (

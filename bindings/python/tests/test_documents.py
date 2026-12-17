@@ -127,10 +127,10 @@ class ExtractTest(unittest.TestCase):
         self.assertLessEqual(extracted["tokens"], 10)
         self.assertTrue(text.startswith(extracted["text"]))
 
-    def test_extract_refuses_a_token_limit_of_0(self) -> None:
-        with self.assertRaises(WeavonInvalidArgError) as ctx:
-            weavon.extract(DOC, "markdown", tokens=0)
-        self.assertIn("tokens", str(ctx.exception))
+    def test_extract_with_a_cap_of_0_tokens_gives_an_empty_text(self) -> None:
+        extracted = weavon.extract(DOC, "markdown", tokens=0)
+        self.assertEqual((extracted["text"], extracted["tokens"]), ("", 0))
+        self.assertTrue(extracted["truncated"])
 
     def test_extract_puts_the_text_in_an_envelope(self) -> None:
         text = weavon.extract(

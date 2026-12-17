@@ -99,6 +99,11 @@ test("extract gives one block or the whole document", () => {
   assert.equal(block.address, "notes.md#b2");
 });
 
+test("extract with a cap of 0 tokens gives an empty text", () => {
+  const { text, tokens, truncated } = extract(DOC, { from: "markdown", tokens: 0 });
+  assert.deepEqual({ text, tokens, truncated }, { text: "", tokens: 0, truncated: true });
+});
+
 test("extract gives the address errors of the MCP server", () => {
   assert.throws(
     () => extract(DOC, { from: "markdown", source: "notes.md", address: "b9" }),

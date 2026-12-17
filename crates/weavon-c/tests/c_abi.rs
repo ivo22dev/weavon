@@ -1000,7 +1000,7 @@ int main(void) {
         return 11;
     }
     weavon_result_free(&result);
-    result = weavon_extract((const uint8_t *)input, sizeof input - 1, "b1", 0, 0, &doc);
+    result = weavon_extract((const uint8_t *)input, sizeof input - 1, "b1", 4000, 0, &doc);
     if (result.status != WEAVON_OK ||
         strstr((const char *)result.data, "\"address\":\"a.md#b1\"") == NULL) {
         return 12;

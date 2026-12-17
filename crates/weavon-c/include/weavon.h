@@ -350,7 +350,9 @@ WeavonResult weavon_inspect(const uint8_t *input, size_t input_len,
  *           address of a block that the document does not have, and an
  *           address of a PDF, PPTX or XLSX document give
  *           WEAVON_ERR_INVALID_ARG.
- * tokens    The largest token estimate of the text. 0 means 4000.
+ * tokens    The largest token estimate of the text. 0 gives an empty
+ *           text. The other interfaces use 4000 when the caller gives no
+ *           value.
  * envelope  Not 0: puts the text in an untrusted-content envelope that
  *           names the source and its SHA-256.
  */
