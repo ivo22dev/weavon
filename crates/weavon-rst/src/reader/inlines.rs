@@ -759,7 +759,7 @@ impl Parser<'_> {
             ),
             "math" => Inline::Math(MathType::InlineMath, weavon_core::shared::text_from(value)),
             "mark" => Inline::span(attr("", &["mark"]), text()),
-            "RFC" | "PEP" | "rfc-reference" | "pep-reference" if value.parse::<u64>().is_ok() => {
+            "RFC" | "PEP" | "rfc-reference" | "pep-reference" => {
                 let rfc = matches!(base, "RFC" | "rfc-reference");
                 let name = format!("{} {value}", if rfc { "RFC" } else { "PEP" });
                 let url = if rfc {
