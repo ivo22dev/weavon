@@ -481,7 +481,8 @@ impl<'a> Render<'a> {
         let mut after_markup = false;
         let mut after_linebreak = false;
         let mut after_newline = false;
-        // Pandoc writes a space right after another space as a literal space.
+        // Pandoc writes a space right after a space node or a string that
+        // ends with a space as a literal space.
         let mut after_space = false;
         let mut prev: Option<&Inline> = None;
         let mut groups = nodes
@@ -514,7 +515,7 @@ impl<'a> Render<'a> {
                 docs.push(layout::after_break("{}"));
             }
             let trailing_dollar = !matches!(next_node, Some(Inline::Space));
-            let mut ends_with_space = matches!(node, Inline::Space | Inline::SoftBreak);
+            let mut ends_with_space = matches!(node, Inline::Space);
             let doc = if matches!(node, Inline::Str(_)) {
                 let mut text = match group {
                     [Inline::Str(text)] => Cow::Borrowed(text.as_str()),
