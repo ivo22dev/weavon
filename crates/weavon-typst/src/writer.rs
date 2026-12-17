@@ -185,13 +185,24 @@ pub(super) fn write(
     (context.render_template_owned(template, vars, width)).map_err(Into::into)
 }
 
+/// What the first inline of a list follows. Pandoc escapes a list marker at
+/// the start of a line, and also after `Mark`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Start {
+    /// The opening of `#emph[` or another mark. Pandoc escapes a list marker
+    /// and `(`.
+    Mark,
+    /// Other markup or a new line. Pandoc escapes `(`.
+    Markup,
+    /// The break before a later line of a line block.
+    Line,
+}
+
 /// Where an inline is in its list.
 #[derive(Clone, Copy)]
 struct Position {
-    /// True for the first inline of a list that starts a line.
-    line_start: bool,
-    /// True for the first inline of a list.
-    first: bool,
+    /// What the inline follows when it is the first inline of its list.
+    start: Option<Start>,
     /// True when the inline before it is not a space or a line break.
     attached: bool,
 }
@@ -290,10 +301,13 @@ impl Renderer<'_> {
             Block::LineBlock(lines) => {
                 let mut docs = Vec::new();
                 for (index, line) in lines.iter().enumerate() {
-                    if index != 0 {
+                    let start = if index == 0 {
+                        Start::Markup
+                    } else {
                         docs.extend([space(), literal("\\"), space()]);
-                    }
-                    docs.push(self.inlines(line, depth)?);
+                        Start::Line
+                    };
+                    docs.push(self.inline_run(line, depth, start)?);
                 }
                 hcat(docs)
             }
@@ -468,10 +482,10 @@ impl Renderer<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline], depth: usize) -> Result<Doc> {
-        self.inline_run(inlines, depth, true)
+        self.inline_run(inlines, depth, Start::Markup)
     }
 
-    fn inline_run(&mut self, inlines: &[Inline], depth: usize, start: bool) -> Result<Doc> {
+    fn inline_run(&mut self, inlines: &[Inline], depth: usize, start: Start) -> Result<Doc> {
         check_depth(depth)?;
         let mut docs = Vec::with_capacity(inlines.len());
         for (index, inline) in inlines.iter().enumerate() {
@@ -492,8 +506,7 @@ impl Renderer<'_> {
                         )
                     });
                     let position = Position {
-                        line_start: start && index == 0,
-                        first: index == 0,
+                        start: (index == 0).then_some(start),
                         attached,
                     };
                     self.inline(inline, position, depth - 1)?
@@ -504,16 +517,12 @@ impl Renderer<'_> {
     }
 
     fn inline(&mut self, inline: &Inline, position: Position, depth: usize) -> Result<Doc> {
-        let Position {
-            line_start,
-            first,
-            attached,
-        } = position;
+        let Position { start, attached } = position;
         let smart = self.options.extensions.contains(Extension::Smart);
         let mut mark = |name, body: &[Inline]| -> Result<Doc> {
             Ok(surround(
                 weavon_data::concat3("#", name, "["),
-                self.inlines(body, depth)?,
+                self.inline_run(body, depth, Start::Mark)?,
                 "]",
             ))
         };
@@ -526,7 +535,7 @@ impl Renderer<'_> {
             Inline::Subscript(xs) => mark("sub", xs)?,
             Inline::SmallCaps(xs) => mark("smallcaps", xs)?,
             Inline::Str(text) => {
-                let doc = markup(text, smart, line_start);
+                let doc = markup(text, smart, start);
                 if attached && text.starts_with('(') {
                     literal("\\") + doc
                 } else {
@@ -568,11 +577,7 @@ impl Renderer<'_> {
                     } else {
                         "$"
                     };
-                    markup(
-                        &weavon_data::concat3(marker, tex, marker),
-                        smart,
-                        line_start,
-                    )
+                    markup(&weavon_data::concat3(marker, tex, marker), smart, start)
                 }
             },
             Inline::Link(b) => {
@@ -590,15 +595,21 @@ impl Renderer<'_> {
             Inline::Note(blocks) => surround("#footnote[", self.blocks(blocks, depth)?, "]"),
             Inline::Span(b) => {
                 let (attr, inlines) = &**b;
-                self.span(attr, inlines, first, depth)?
+                self.span(attr, inlines, start, depth)?
             }
             Inline::Cite(b) if self.options.extensions.contains(Extension::Citations) => {
                 let (citations, _) = &**b;
                 self.citations(citations, depth)?
             }
             Inline::Cite(b) => {
+                // Without its extension a citation writes only its inlines.
                 let (_, inlines) = &**b;
-                self.inlines(inlines, depth)?
+                let inner = if start == Some(Start::Mark) {
+                    Start::Mark
+                } else {
+                    Start::Markup
+                };
+                self.inline_run(inlines, depth, inner)?
             }
         })
     }
@@ -627,12 +638,15 @@ impl Renderer<'_> {
         )
     }
 
-    /// Writes a span. `first` is true when the span is the first inline of its list.
-    fn span(&mut self, attr: &Attr, inlines: &[Inline], first: bool, depth: usize) -> Result<Doc> {
-        let mut body = self.inlines(inlines, depth)?;
-        if attr.has_class("mark") {
-            body = surround("#highlight[", body, "]");
-        }
+    /// Writes a span. A span without markup writes only its inlines, so the
+    /// first of them keeps the start of the span.
+    fn span(
+        &mut self,
+        attr: &Attr,
+        inlines: &[Inline],
+        start: Option<Start>,
+        depth: usize,
+    ) -> Result<Doc> {
         let (params, rules) = properties(attr, attr.get("lang"), self.native);
         let text_params = rules
             .strip_prefix("#set text(")
@@ -645,12 +659,21 @@ impl Renderer<'_> {
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(", ");
+        let mark = attr.has_class("mark");
+        let inner = match start {
+            Some(Start::Mark) if attr.id.is_empty() && !mark && args.is_empty() => Start::Mark,
+            _ => Start::Markup,
+        };
+        let mut body = self.inline_run(inlines, depth, inner)?;
+        if mark {
+            body = surround("#highlight[", body, "]");
+        }
         if !args.is_empty() {
             body = surround(weavon_data::concat3("#text(", &args, ")["), body, "]");
         }
         Ok(if attr.id.is_empty() {
             body
-        } else if first || self.options.native_features {
+        } else if start.is_some() || self.options.native_features {
             // A zero-width space keeps the label on the span and not on the
             // element before it. <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> writes it only for the first
             // inline of a list.
@@ -807,7 +830,7 @@ fn quoted(text: &str) -> String {
     )
 }
 
-fn markup(text: &str, smart: bool, line_start: bool) -> Doc {
+fn markup(text: &str, smart: bool, start: Option<Start>) -> Doc {
     let end_number = text.bytes().take_while(u8::is_ascii_digit).count();
     let starts_list_number = end_number > 0
         && (weavon_core::shared::str_from(text, end_number).starts_with(". ")
@@ -848,9 +871,12 @@ fn markup(text: &str, smart: bool, line_start: bool) -> Doc {
         previous = Some(c);
     }
     let out = out.map_or(Cow::Borrowed(text), Cow::Owned);
-    let start = text.chars().next();
-    let escape_after_break = starts_list_number || start.is_some_and(|c| "+-/=".contains(c));
-    if start == Some(';') || line_start && (escape_after_break || start == Some('(')) {
+    let head = text.chars().next();
+    let escape_after_break = starts_list_number || head.is_some_and(|c| "+-/=".contains(c));
+    if head == Some(';')
+        || start == Some(Start::Mark) && escape_after_break
+        || head == Some('(') && matches!(start, Some(Start::Mark | Start::Markup))
+    {
         literal(weavon_data::concat2("\\", &out))
     } else if escape_after_break {
         hcat([after_break("\\"), literal(out)])
