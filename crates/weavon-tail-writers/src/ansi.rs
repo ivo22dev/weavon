@@ -156,6 +156,44 @@ fn inlines_write_nothing(items: &[Inline], raw_ansi: bool) -> bool {
     })
 }
 
+/// How the last line of some inlines ends.
+enum End {
+    /// The inlines write no text.
+    Nothing,
+    /// The inlines write only breakable white space and line breaks.
+    White,
+    /// The inlines write text. `true` when a line break follows the last text.
+    Text(bool),
+}
+
+fn inlines_end(items: &[Inline], raw_ansi: bool) -> End {
+    let mut white = false;
+    let mut broken = false;
+    let mut levels = vec![items.iter()];
+    while let Some(level) = levels.last_mut() {
+        let Some(item) = level.next_back() else {
+            levels.pop();
+            continue;
+        };
+        match item {
+            Inline::Space | Inline::SoftBreak => white = true,
+            Inline::LineBreak if !white && !broken => return End::Text(true),
+            Inline::LineBreak => broken = true,
+            Inline::Span(b) => levels.push(b.1.iter()),
+            Inline::Cite(b) => levels.push(b.1.iter()),
+            _ if inlines_write_nothing(std::slice::from_ref(item), raw_ansi) => {}
+            _ if broken => return End::Text(true),
+            _ if white => return End::Text(false),
+            _ => return End::Text(inlines_end_with_line_break(std::slice::from_ref(item))),
+        }
+    }
+    if white || broken {
+        End::White
+    } else {
+        End::Nothing
+    }
+}
+
 fn inlines_end_with_line_break(items: &[Inline]) -> bool {
     match items.last() {
         Some(Inline::LineBreak) => true,
@@ -359,7 +397,10 @@ impl Renderer<'_> {
         self.last_text_ends_with_line_break(blocks).unwrap_or(false)
     }
 
+    /// Pandoc ends the output with a line break when a last line of white
+    /// space follows text.
     fn last_text_ends_with_line_break(&self, blocks: &[Block]) -> Option<bool> {
+        let mut white = false;
         let mut levels = vec![blocks.iter()];
         while let Some(level) = levels.last_mut() {
             let Some(block) = level.next_back() else {
@@ -378,18 +419,34 @@ impl Renderer<'_> {
                 | Block::HorizontalRule => Some(true),
                 Block::CodeBlock(b) if self.highlights(&b.0) => Some(false),
                 Block::CodeBlock(b) if b.1.is_empty() => None,
+                Block::CodeBlock(b) if b.1.ends_with('\n') => return Some(false),
                 Block::CodeBlock(_) => Some(false),
-                Block::Plain(items) | Block::Para(items)
-                    if inlines_write_nothing(items, self.raw_ansi) =>
+                Block::Plain(items) | Block::Para(items) => match inlines_end(items, self.raw_ansi)
                 {
-                    None
-                }
-                Block::Plain(items) | Block::Para(items) => {
-                    Some(inlines_end_with_line_break(items))
-                }
-                Block::LineBlock(lines) => lines
-                    .last()
-                    .map(|line| line.is_empty() || inlines_end_with_line_break(line)),
+                    End::Nothing => None,
+                    End::White => {
+                        white = true;
+                        None
+                    }
+                    End::Text(breaks) => Some(breaks),
+                },
+                Block::LineBlock(lines) => match lines.split_last() {
+                    None => None,
+                    Some((last, _)) if last.is_empty() => Some(true),
+                    Some((last, rest)) => match inlines_end(last, self.raw_ansi) {
+                        End::White
+                            if !rest.iter().any(|line| {
+                                matches!(inlines_end(line, self.raw_ansi), End::Text(_))
+                            }) =>
+                        {
+                            white = true;
+                            None
+                        }
+                        End::White => Some(true),
+                        End::Nothing => Some(false),
+                        End::Text(breaks) => Some(breaks),
+                    },
+                },
                 Block::BulletList(items) => {
                     items.last().map(|item| self.ends_with_line_break(item))
                 }
@@ -400,8 +457,8 @@ impl Renderer<'_> {
                 Block::Table(table) => Some(self.ends_with_line_break(&table.caption.long)),
                 Block::RawBlock(..) => None,
             };
-            if breaks.is_some() {
-                return breaks;
+            if let Some(breaks) = breaks {
+                return Some(breaks || white);
             }
         }
         None
