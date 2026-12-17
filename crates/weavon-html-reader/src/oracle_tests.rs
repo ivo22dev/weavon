@@ -1,4 +1,4 @@
-//! Inputs with the blocks and the messages of Pandoc 3.14 for the rows of
+//! Inputs with the blocks and the messages of the Pandoc oracle for the rows of
 //! `docs/ISSUES.md` that each test names. `tools/differential.py expect FILE`
 //! prints the rows of a case file from the oracle.
 
