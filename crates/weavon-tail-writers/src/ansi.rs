@@ -25,6 +25,7 @@ pub(super) fn write(
     let depth = context.limits.max_nesting_depth;
     let limit = usize::try_from(context.limits.max_input_size).unwrap_or(usize::MAX);
     let width = usize::try_from(options.columns).unwrap_or_default();
+    let raw_ansi = context.compat_mode().is_native();
     let renderer = RefCell::new(Renderer {
         context,
         options,
@@ -33,6 +34,7 @@ pub(super) fn write(
         registry: None,
         padding: 0,
         table_limit_exceeded: false,
+        raw_ansi,
     });
     let mut scope = if options.template.is_some() {
         meta_to_context(
@@ -139,18 +141,18 @@ pub(super) fn write(
         .map_err(Into::into)
 }
 
-fn inlines_write_nothing(items: &[Inline]) -> bool {
+fn inlines_write_nothing(items: &[Inline], raw_ansi: bool) -> bool {
     items.iter().all(|item| match item {
         Inline::Str(value) => value.is_empty(),
         Inline::Emph(xs)
         | Inline::Underline(xs)
         | Inline::Strong(xs)
         | Inline::Strikeout(xs)
-        | Inline::SmallCaps(xs) => inlines_write_nothing(xs),
-        Inline::Cite(b) => inlines_write_nothing(&b.1),
-        Inline::Span(b) => inlines_write_nothing(&b.1),
+        | Inline::SmallCaps(xs) => inlines_write_nothing(xs, raw_ansi),
+        Inline::Cite(b) => inlines_write_nothing(&b.1, raw_ansi),
+        Inline::Span(b) => inlines_write_nothing(&b.1, raw_ansi),
         Inline::Math(_, tex) => tex.is_empty(),
-        Inline::RawInline(b) => b.0 != FormatId::Ansi || b.1.is_empty(),
+        Inline::RawInline(b) => !raw_ansi || b.0 != FormatId::Ansi || b.1.is_empty(),
         _ => false,
     })
 }
@@ -247,6 +249,8 @@ struct Renderer<'a> {
     registry: Option<Cow<'static, weavon_highlight::Registry>>,
     padding: usize,
     table_limit_exceeded: bool,
+    /// Native mode writes raw `ansi` content. Pandoc leaves it out.
+    raw_ansi: bool,
 }
 
 impl Renderer<'_> {
@@ -345,7 +349,9 @@ impl Renderer<'_> {
                 body + blankline() + nest(2, chomp(self.blocks(&caption.long))) + blankline()
             }
             Block::Table(table) => self.table(table),
-            Block::RawBlock(b) if b.0 == FormatId::Ansi => literal(&b.1) + blankline(),
+            Block::RawBlock(b) if self.raw_ansi && b.0 == FormatId::Ansi => {
+                literal(&b.1) + blankline()
+            }
             Block::RawBlock(..) => Doc::default(),
         }
     }
@@ -374,7 +380,11 @@ impl Renderer<'_> {
                 Block::CodeBlock(b) if self.highlights(&b.0) => Some(false),
                 Block::CodeBlock(b) if b.1.is_empty() => None,
                 Block::CodeBlock(b) => Some(b.1.ends_with('\n')),
-                Block::Plain(items) | Block::Para(items) if inlines_write_nothing(items) => None,
+                Block::Plain(items) | Block::Para(items)
+                    if inlines_write_nothing(items, self.raw_ansi) =>
+                {
+                    None
+                }
                 Block::Plain(items) | Block::Para(items) => {
                     Some(inlines_end_with_line_break(items))
                 }
@@ -720,7 +730,7 @@ impl Renderer<'_> {
                 let label = (index + 1).to_string();
                 text(script(&label, true).unwrap_or(label))
             }
-            Inline::RawInline(b) if b.0 == FormatId::Ansi => literal(&b.1),
+            Inline::RawInline(b) if self.raw_ansi && b.0 == FormatId::Ansi => literal(&b.1),
             Inline::RawInline(..) => Doc::default(),
         }
     }
