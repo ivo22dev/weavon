@@ -219,8 +219,7 @@ impl EmbeddedFont {
         out
     }
 
-    /// Returns the PostScript name after a subset tag of six capital
-    /// letters (ISO 32000-1, 9.6.4).
+    /// See ISO 32000-1, 9.6.4.
     fn tagged_name(&self) -> String {
         let tag: String = sha256(&self.program)[..6]
             .iter()
@@ -239,8 +238,7 @@ impl EmbeddedFont {
     }
 }
 
-/// Returns a `/ToUnicode` CMap that maps each glyph ID to its character
-/// (ISO 32000-1, 9.10.3).
+/// See ISO 32000-1, 9.10.3.
 fn to_unicode(by_glyph: &BTreeMap<u16, (char, f64)>) -> Vec<u8> {
     let mut out = String::from(
         "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
