@@ -1,7 +1,3 @@
-//! The C entry points of the document tools (`weavon_inspect`,
-//! `weavon_extract` and `weavon_check`) and of `weavon_chunk_ex` and
-//! `weavon_diff_ex`. Each one takes a cancel token and a timeout.
-
 use std::ffi::c_char;
 use std::ptr;
 
@@ -21,8 +17,8 @@ use crate::{
 /// `struct_size` is set. `struct_size` follows the rules of
 /// `WeavonConvertOptions.struct_size`.
 ///
-/// The pointer rules of a document call: `input` is null with a length of 0,
-/// or points to `input_len` readable bytes. The options pointer is null or
+/// In a document call, `input` is null with a length of 0, or points to
+/// `input_len` readable bytes. The options pointer is null or
 /// points to options whose pointer fields are null or valid. The data does
 /// not change during the call.
 #[repr(C)]
@@ -63,8 +59,6 @@ pub extern "C" fn weavon_document_options_default() -> WeavonDocumentOptions {
     }
 }
 
-/// Reads the input and the options of a document call.
-///
 /// # Safety
 ///
 /// `input` is null or points to `input_len` readable bytes. `options` is

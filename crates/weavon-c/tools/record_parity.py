@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Record the expected results of the cross-interface parity tests.
-
-Each parity test gives the files of crates/weavon-c/tests/parity/ to one
-interface (the C ABI, the WebAssembly module, the Python package or the
-Node.js package) and compares the results with the files that this script
-writes to crates/weavon-c/tests/parity/expected/. The script takes the
-results from the Rust program: the MCP tools `inspect`, `read` and `check` of
-`weavon mcp`, and `weavon chunk`.
-
-In each revision, the analysis id has the placeholder VERSION in place of the
-Weavon version, so a new version does not change the files.
-
-Usage: record_parity.py [--weavon PATH] [--check]
-
-`--check` compares the results with the files and changes no file. The exit
-code is 1 when a file differs.
-"""
+"""Record the expected results of the cross-interface parity tests."""
 
 from __future__ import annotations
 
@@ -27,16 +11,13 @@ import sys
 from pathlib import Path
 
 PARITY = Path(__file__).resolve().parent.parent / "tests" / "parity"
-# Each fixture and the block address of its `extract_address` result.
-FIXTURES = {"notes.md": "b2", "page.html": "b2", "table.csv": "b1", "report.docx": "b2"}
+FIXTURE_ADDRESSES = {"notes.md": "b2", "page.html": "b2", "table.csv": "b1", "report.docx": "b2"}
 CHUNK_OPTIONS = {"max_tokens": 40, "overlap_tokens": 8}
 ENVELOPE_KEYS = ("schema", "schema_version", "untrusted")
 VERSION = re.compile(r"^weavon-[^/]+/")
 
 
 class Mcp:
-    """One `weavon mcp` session over standard input and output."""
-
     def __init__(self, weavon: str) -> None:
         self.process = subprocess.Popen(
             [weavon, "mcp"],
@@ -85,7 +66,6 @@ class Mcp:
 
 
 def without_version(value):
-    """Replaces the Weavon version in each analysis id with VERSION."""
     if isinstance(value, dict):
         return {
             key: VERSION.sub("weavon-VERSION/", item) if key == "analysis_id" else without_version(item)
@@ -111,7 +91,7 @@ def record(weavon: str) -> dict[str, str]:
     mcp = Mcp(weavon)
     files = {}
     try:
-        for fixture, address in FIXTURES.items():
+        for fixture, address in FIXTURE_ADDRESSES.items():
             expected = {
                 "source": fixture,
                 "address": address,

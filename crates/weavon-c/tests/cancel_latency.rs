@@ -1,7 +1,4 @@
 //! Cancellation of large conversions and document calls through the C ABI.
-//! With `WEAVON_TIMING` set, each test of a call that polls its token through
-//! all of its work also checks that the call returns within `MAX_LATENCY` of
-//! its cancel.
 
 #![allow(
     clippy::unwrap_used,
@@ -74,7 +71,6 @@ fn convert(input: &[u8], from: &str, to: &str) -> Vec<u8> {
     into_outcome(call(input, from, to, ptr::null())).unwrap()
 }
 
-/// A call of the C ABI with a cancel token.
 type Call<'a> = &'a dyn Fn(*const WeavonCancelToken) -> WeavonResult;
 
 #[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]
@@ -267,16 +263,12 @@ fn markdown_to_pdf_200_pages_stops_on_cancel() {
     assert_cancel_stops(pdf_source(), "markdown", "pdf");
 }
 
-/// The cancel token in the options of a document call.
 fn document_options(token: *const WeavonCancelToken) -> weavon_c::WeavonDocumentOptions {
     let mut options = weavon_document_options_default();
     options.from = c"markdown".as_ptr();
     options.cancel_token = token;
     options
 }
-
-// The read with source spans and the checks of `weavon_check` do not poll
-// the token, so the inspect, extract and check tests have no time limit.
 
 #[test]
 #[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]

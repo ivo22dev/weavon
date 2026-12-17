@@ -1,10 +1,3 @@
-"""Tests of ``inspect``, ``extract`` and ``check``, and of the cancel of each
-call, against the real libweavon_c library.
-
-Run them with WEAVON_LIB_PATH set to the library. With WEAVON_TIMING set, the
-cancel tests also measure the time from the cancel to the return.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -42,7 +35,6 @@ def revision(source: str, sha256: str = DOC_SHA256) -> dict:
 
 
 def markdown_sections(size: int) -> str:
-    """A Markdown document with sections, lists, quotes, code and tables."""
     parts = []
     total = 0
     index = 0
@@ -60,7 +52,6 @@ def markdown_sections(size: int) -> str:
 
 
 def paragraphs(count: int) -> str:
-    """A Markdown document with ``count`` paragraphs and a heading for each 10."""
     parts = []
     for index in range(count):
         if index % 10 == 0:
@@ -173,9 +164,6 @@ class CheckTest(unittest.TestCase):
 
 
 def cancel_latency(call: Callable[[Any], Any], delay: float) -> float:
-    """Cancels ``call`` after ``delay`` seconds and returns the seconds from
-    the cancel to the return. A call that ends before the cancel runs again
-    with half the delay."""
     while True:
         token = weavon.CancelToken()
         cancelled_at: list = []

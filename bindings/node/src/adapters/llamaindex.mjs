@@ -1,10 +1,5 @@
-// A LlamaIndex reader. `WeavonReader.loadData` gives one `{ text, metadata,
-// id_ }` document for each chunk, or one for the whole document.
-
 import { records } from "./records.mjs";
 
-// The metadata that LlamaIndex leaves out of the text for the language model.
-// The embeddings also leave out `address`.
 const EXCLUDED_LLM_METADATA_KEYS = [
   "format",
   "addresses",

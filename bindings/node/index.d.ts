@@ -271,7 +271,13 @@ export declare function convertWithLog(
 export declare function convertWithLog(
   options: ConvertOptions & { cancelToken?: CancelToken; progress?: (event: ProgressEvent) => void },
 ): ConvertWithLogResult<string | Buffer>;
-/** The options that stop an async call. A stopped call rejects with the code `ResultCode.CANCELLED`. */
+/**
+ * The options that stop an async call. A stopped call rejects with the code
+ * `ResultCode.CANCELLED`. With `cancelToken` or `signal`, the call runs the
+ * WebAssembly module in a worker thread, and a cancel stops the worker. The
+ * exception is `convertAsync` on the native addon, which runs on the libuv
+ * thread pool. With neither option, the call runs on the calling thread.
+ */
 export interface StopOptions {
   /** A token whose `cancel()` stops the call. */
   cancelToken?: CancelToken;
@@ -328,10 +334,6 @@ export declare function extract(options: ExtractOptions & StopOptions): ExtractR
 /** Checks a document and returns each finding with the address of its block. */
 export declare function check(input: string | BinaryInput, options?: DocumentCallOptions): CheckResult;
 export declare function check(options: DocumentOptions & StopOptions): CheckResult;
-
-// The async calls. With `cancelToken` or `signal`, the WebAssembly module runs
-// in a worker thread, and a cancel stops the worker. With neither, the
-// call runs on the calling thread.
 
 export declare function inspectAsync(input: string | BinaryInput, options?: DocumentCallOptions): Promise<InspectResult>;
 export declare function inspectAsync(options: DocumentOptions & StopOptions): Promise<InspectResult>;

@@ -9,11 +9,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The name and the parameter count of each function, the fields of each
-/// struct, and the value of each constant.
 #[derive(Debug, Default, PartialEq)]
 struct Surface {
-    functions: BTreeMap<String, usize>,
+    parameter_counts: BTreeMap<String, usize>,
     structs: BTreeMap<String, Vec<String>>,
     constants: BTreeMap<String, String>,
 }
@@ -103,7 +101,7 @@ fn header_surface(header: &str) -> Surface {
         if name.starts_with("weavon_") {
             let close = statement.rfind(')').unwrap();
             let count = parameter_count(&statement[open + 1..close]);
-            surface.functions.insert(name, count);
+            surface.parameter_counts.insert(name, count);
         }
     }
     surface
@@ -119,7 +117,9 @@ fn rust_surface(sources: &[String]) -> Surface {
             let open = body.find('(').unwrap();
             let close = body.find(')').unwrap();
             let count = parameter_count(&body[open + 1..close]);
-            surface.functions.insert(body[..open].to_owned(), count);
+            surface
+                .parameter_counts
+                .insert(body[..open].to_owned(), count);
             rest = &body[close..];
         }
         let mut rest = source.as_str();
@@ -164,10 +164,13 @@ fn the_header_declares_the_exported_functions_structs_and_constants() {
         .collect();
     sources.sort();
     let rust = rust_surface(&sources);
-    assert!(rust.functions.contains_key("weavon_convert_ex"), "{rust:?}");
+    assert!(
+        rust.parameter_counts.contains_key("weavon_convert_ex"),
+        "{rust:?}"
+    );
     assert!(rust.structs.contains_key("WeavonResult"), "{rust:?}");
     assert!(rust.constants.contains_key("WEAVON_OK"), "{rust:?}");
-    assert_eq!(header.functions, rust.functions);
+    assert_eq!(header.parameter_counts, rust.parameter_counts);
     assert_eq!(header.structs, rust.structs);
     assert_eq!(header.constants, rust.constants);
 }

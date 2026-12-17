@@ -1,8 +1,3 @@
-// Tests of the LangChain, LlamaIndex and Vercel AI SDK adapters against the
-// real weavon_wasm.wasm.
-//
-//   WEAVON_WASM_PATH=.../weavon_wasm.wasm node --test bindings/node/tests/test_adapters.mjs
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -19,8 +14,7 @@ const NOTES = `${PARITY}notes.md`;
 const NOTES_TEXT = existsSync(NOTES) ? readFileSync(NOTES, "utf8") : "";
 const OPEN = "<<<WEAVON_UNTRUSTED_DOCUMENT_";
 const CLOSE = "<<<END_WEAVON_UNTRUSTED_DOCUMENT_";
-// The module feature that has the reader of each parity file.
-const FIXTURES = { "notes.md": "markdown", "page.html": "html", "table.csv": "office", "report.docx": "office" };
+const FIXTURE_FEATURES = { "notes.md": "markdown", "page.html": "html", "table.csv": "office", "report.docx": "office" };
 const SMALL = { maxTokens: 40, overlapTokens: 8 };
 const skip = existsSync(PARITY) ? false : "the parity files are in the source tree only";
 
@@ -67,13 +61,17 @@ test("the adapters give the records of the Python adapters", { skip }, async (t)
   const expected = JSON.parse(text.replaceAll("weavon-VERSION/", `weavon-${current}/`));
   let compared = 0;
   for (const [fixture, modes] of Object.entries(expected)) {
-    if (!features.includes(FIXTURES[fixture])) {
-      t.diagnostic(`${fixture}: the module has no ${FIXTURES[fixture]} feature`);
+    if (!features.includes(FIXTURE_FEATURES[fixture])) {
+      t.diagnostic(`${fixture}: the module has no ${FIXTURE_FEATURES[fixture]} feature`);
       continue;
     }
     const input = readFileSync(`${PARITY}${fixture}`);
     for (const [mode, found] of Object.entries(modes)) {
-      assert.deepEqual(await records(input, { source: fixture, mode, ...SMALL }), found, `${fixture} ${mode}`);
+      assert.deepEqual(
+        await records(input, { source: fixture, mode, ...SMALL }),
+        found,
+        `${fixture} ${mode} differs; after an intended change, run bindings/python/tools/record_adapter_records.py`,
+      );
     }
     compared += 1;
   }

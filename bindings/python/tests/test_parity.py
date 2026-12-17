@@ -1,8 +1,3 @@
-"""The Python package gives the results of the Rust program for each file of
-``crates/weavon-c/tests/parity/``. ``crates/weavon-c/tools/record_parity.py``
-writes the expected results from ``weavon mcp`` and ``weavon chunk``.
-"""
-
 from __future__ import annotations
 
 import json
@@ -16,6 +11,7 @@ import weavon  # noqa: E402
 
 PARITY = Path(__file__).resolve().parents[3] / "crates" / "weavon-c" / "tests" / "parity"
 FIXTURES = ("notes.md", "page.html", "table.csv", "report.docx")
+RECORD_HINT = "differs; after an intended change, run crates/weavon-c/tools/record_parity.py"
 
 
 @unittest.skipUnless(PARITY.is_dir(), "the parity files are in the source tree only")
@@ -43,7 +39,7 @@ class ParityTest(unittest.TestCase):
                     ),
                 }
                 for member, result in actual.items():
-                    self.assertEqual(result, expected[member], f"{fixture} {member}")
+                    self.assertEqual(result, expected[member], f"{fixture} {member} {RECORD_HINT}")
 
 
 if __name__ == "__main__":

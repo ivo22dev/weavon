@@ -1,6 +1,3 @@
-// A LangChain document loader. `WeavonLoader` gives one `{ pageContent,
-// metadata }` document for each chunk, or one for the whole document.
-
 import { records } from "./records.mjs";
 
 export class WeavonLoader {

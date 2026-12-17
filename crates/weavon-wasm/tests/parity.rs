@@ -1,6 +1,5 @@
 //! The module gives the results of the Rust program for each file of
-//! `crates/weavon-c/tests/parity/`. `crates/weavon-c/tools/record_parity.py`
-//! writes the expected results from `weavon mcp` and `weavon chunk`.
+//! `crates/weavon-c/tests/parity/`.
 
 #![allow(
     clippy::unwrap_used,
@@ -85,7 +84,10 @@ fn the_module_gives_the_results_of_the_rust_program() {
             ("chunks", Value::from(chunks)),
         ];
         for (member, value) in actual {
-            assert_eq!(value, expected[member], "{fixture} {member}");
+            assert_eq!(
+                value, expected[member],
+                "{fixture} {member} differs; after an intended change, run crates/weavon-c/tools/record_parity.py"
+            );
         }
         compared += 1;
     }

@@ -31,8 +31,6 @@ except ImportError:
 
 __all__ = ["Document", "WeavonReader"]
 
-# The metadata that LlamaIndex leaves out of the text for the language model.
-# The embeddings also leave out `address`.
 _EXCLUDED_LLM_METADATA_KEYS = [
     "format",
     "addresses",

@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""Record the expected adapter records of the parity files.
-
-The script gives each file of crates/weavon-c/tests/parity/ to the record
-builder of the Python adapters, in the modes `chunks` and `document`, and
-writes the records to crates/weavon-c/tests/parity/expected/records.json.
-The Python and Node.js adapter tests compare their records with this file.
-
-The analysis id has the placeholder VERSION in place of the Weavon version.
-
-Usage: record_adapter_records.py [--check]
-
-`--check` compares the records with the file and changes no file. The exit
-code is 1 when the file differs.
-"""
+"""Record the expected adapter records of the parity files."""
 
 from __future__ import annotations
 

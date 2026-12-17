@@ -1,9 +1,3 @@
-"""Tests of the LangChain, LlamaIndex and MarkItDown adapters against
-libweavon_c. The frameworks are not installed here, so the tests use the
-fallback classes, and stand-in modules with the public constructors of the
-frameworks.
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -93,7 +87,11 @@ class AdapterTest(unittest.TestCase):
                     actual = _records.records(
                         data, source_name=fixture, mode=mode, max_tokens=40, overlap_tokens=8
                     )
-                    self.assertEqual([vars(record) for record in actual], records)
+                    self.assertEqual(
+                        [vars(record) for record in actual],
+                        records,
+                        "after an intended change, run bindings/python/tools/record_adapter_records.py",
+                    )
 
     def test_a_bytes_input_has_the_source_dash(self) -> None:
         [document] = WeavonLoader(b"# Title\n\nText.\n", mode="document").load()

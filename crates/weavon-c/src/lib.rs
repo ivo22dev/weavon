@@ -138,19 +138,8 @@ pub struct WeavonConvertOptions {
     pub math_method: *const c_char,
 }
 
-/// The largest `struct_size` of an options struct. A newer header can
-/// append fields, so a larger size than the current struct is accepted.
 const MAX_OPTIONS_STRUCT_SIZE: usize = 4096;
 
-/// Reads an options struct of the caller after the check of its first
-/// field, `struct_size`.
-///
-/// A null `options` gives `default`. A `struct_size` of 0 reads the full
-/// current layout. A larger aligned size up to [`MAX_OPTIONS_STRUCT_SIZE`]
-/// comes from a newer header, and only the known prefix is read. Any other
-/// size is an invalid argument, so a partial struct is never read past its
-/// end.
-///
 /// # Safety
 ///
 /// If `options` is non-null, it points to at least the leading `struct_size`

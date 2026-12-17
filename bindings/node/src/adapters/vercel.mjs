@@ -1,7 +1,3 @@
-// Helpers for the Vercel AI SDK. `weavonDocument` reads a document for a
-// prompt or for embeddings. `weavonTool` gives a tool that reads a document,
-// or one block of it, in an untrusted-content envelope.
-
 import { ResultCode, WeavonError, extractAsync, inspect } from "../../index.mjs";
 import { AddressedDocument } from "./records.mjs";
 

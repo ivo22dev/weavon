@@ -194,8 +194,6 @@ impl AddressedDocument {
         }
     }
 
-    /// The source text of a block, or its Markdown when the block has no
-    /// source range.
     fn block_text(&self, index: usize, cx: &mut Context) -> Result<String, Error> {
         let range = self.ranges.get(index).cloned().flatten();
         if let Some(text) = self
@@ -423,7 +421,6 @@ pub fn locate(address: &str) -> Result<Locator, ExtractError> {
     })
 }
 
-/// Writes the member `address` when the block has an address.
 fn address_field(w: &mut JsonWriter, address: Option<&str>) {
     if let Some(address) = address {
         w.field_str("address", address);
@@ -481,7 +478,6 @@ struct Capped<'t> {
     truncated: bool,
 }
 
-/// Cuts `text` at a space or a line end so that it has at most `cap` tokens.
 fn cap_tokens(text: &str, cap: usize) -> Capped<'_> {
     if upper_token_estimate(text) <= cap {
         return Capped {

@@ -1,5 +1,4 @@
-//! Tests of the document calls of the C ABI: `weavon_inspect`,
-//! `weavon_extract`, `weavon_check`, `weavon_chunk_ex` and `weavon_diff_ex`.
+//! Tests of the document calls of the C ABI.
 
 #![allow(
     clippy::unwrap_used,
@@ -21,7 +20,6 @@ use weavon_c::{
 const DOC: &[u8] = b"# Title\n\nSome text.\n\n- item\n";
 const DOC_SHA256: &str = "390d5a7f4740a03dae9bfce653f603c14b3ba89f091d98feb9eba3d74c8be139";
 
-/// The status and the output or the error of a call.
 #[derive(Debug)]
 struct Taken {
     status: i32,
@@ -63,7 +61,6 @@ fn take(mut result: WeavonResult) -> Taken {
     }
 }
 
-/// The C strings and the token behind a `WeavonDocumentOptions`.
 struct Options {
     from: Option<CString>,
     source: Option<CString>,
@@ -170,8 +167,6 @@ fn diff_ex(
     })
 }
 
-/// Returns the value at `path` in `json` as text. A path step is an object
-/// key or an array index.
 fn at(json: &str, path: &[&str]) -> Option<String> {
     let tape = parse_value(json, 64).unwrap();
     let mut value: JsonValue<'_> = tape.root();
@@ -200,7 +195,6 @@ fn revision(source: &str, sha256: &str) -> String {
     )
 }
 
-/// A Markdown document that takes longer to read than the timeout.
 fn large_markdown() -> Vec<u8> {
     let mut text = String::with_capacity(2_100_000);
     let mut index = 0;
@@ -428,7 +422,6 @@ fn diff_ex_gives_the_output_of_weavon_diff() {
     );
 }
 
-/// Each document call, with a cancel token and a timeout.
 fn each_call(
     input: &[u8],
     timeout_ms: u64,

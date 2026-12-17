@@ -1,8 +1,3 @@
-"""The records of the adapters: one record for each chunk of a document, or
-one record for the whole document. The Node.js package gives the same
-records (``bindings/node/src/adapters/records.mjs``).
-"""
-
 from __future__ import annotations
 
 import os
@@ -14,8 +9,6 @@ import weavon
 
 Source = Union[str, "os.PathLike[str]", bytes, bytearray, memoryview]
 
-# The largest `tokens` of the WebAssembly module. With it, `extract` gives the
-# whole document, and the two packages give the same text.
 WHOLE_DOCUMENT_TOKENS = 2**32 - 1
 
 MODES = ("chunks", "document")
@@ -23,25 +16,18 @@ MODES = ("chunks", "document")
 
 @dataclass(frozen=True)
 class Record:
-    """The text and the metadata of one chunk or of one document."""
-
     id: str
     text: str
     metadata: Dict[str, Any]
 
 
 def read(source: Source, source_name: Optional[str] = None) -> Tuple[bytes, str]:
-    """Returns the bytes and the source name of a path or of bytes. The
-    source name of a path is the path, and of bytes is ``-``."""
     if isinstance(source, (bytes, bytearray, memoryview)):
         return bytes(source), source_name or "-"
     return Path(source).read_bytes(), source_name or os.fspath(source)
 
 
 class AddressedDocument:
-    """A document with the address of each top-level block, and the open and
-    close lines of its untrusted-content envelope."""
-
     def __init__(
         self,
         data: bytes,
@@ -74,7 +60,6 @@ class AddressedDocument:
         return [part["address"] for part in self.inspected["parts"][start:end] if "address" in part]
 
     def metadata(self) -> Dict[str, Any]:
-        """The metadata of the whole document."""
         return {
             "source": self.source,
             "format": self.inspected["format"],
@@ -126,8 +111,6 @@ def records(
     clean: bool = False,
     cancel_token: Any = None,
 ) -> List[Record]:
-    """Returns one record for each chunk (``mode="chunks"``), or one record
-    for the whole document (``mode="document"``)."""
     if mode not in MODES:
         raise weavon.WeavonInvalidArgError(f'mode must be "chunks" or "document", not {mode!r}.', 1)
     data, name = read(source, source_name)

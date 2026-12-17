@@ -13,7 +13,7 @@ export interface LlamaIndexDocument {
   excludedLlmMetadataKeys: string[];
 }
 
-/** Reads documents for LlamaIndex: one document for each chunk, or one for the whole document. */
+/** Reads one LlamaIndex document for each chunk, or one for the whole document. */
 export declare class WeavonReader {
   constructor(options?: RecordOptions);
   loadData(input: RecordInput, options?: RecordOptions): Promise<LlamaIndexDocument[]>;

@@ -37,7 +37,7 @@ export interface WeavonToolInput {
 }
 
 export interface WeavonToolOptions<S> {
-  /** The documents that the tool reads: a source name and its text or bytes. The name gives the format. */
+  /** A map from the source name of each document that the tool reads to its text or bytes. The name gives the format. */
   documents: Record<string, string | BinaryInput>;
   /** The largest token estimate of the text. The default is 4000. */
   tokens?: number;

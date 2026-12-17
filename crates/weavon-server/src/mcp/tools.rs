@@ -54,7 +54,6 @@ pub(super) enum Out {
 }
 
 impl Out {
-    /// The members of a JSON object that `weavon::document_tools` wrote.
     pub(super) fn object(object: &str) -> Out {
         let members = object
             .strip_prefix('{')

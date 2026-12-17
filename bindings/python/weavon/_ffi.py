@@ -414,8 +414,6 @@ class WeavonClient:
         return data
 
     def _cancel_handle(self, cancel_token: Any) -> Optional[int]:
-        """Returns the C handle of ``cancel_token``, or ``None`` for a token
-        with no C handle. A cancelled token raises ``WeavonCancelledError``."""
         if cancel_token is None:
             return None
         if cancel_token.is_cancelled():
@@ -442,7 +440,6 @@ class WeavonClient:
         timeout_ms: int,
         cancel_token: Any,
     ) -> bytes:
-        """Calls a C function whose last argument is ``WeavonDocumentOptions``."""
         data = _source_bytes(source)
         options = _DocumentOptions(
             struct_size=ctypes.sizeof(_DocumentOptions),

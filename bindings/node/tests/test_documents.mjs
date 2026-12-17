@@ -1,9 +1,3 @@
-// Tests of inspect, extract and check, and of the cancel of the async calls,
-// against the real weavon_wasm.wasm. With WEAVON_TIMING set, the cancel tests
-// also measure the time from the cancel to the rejection.
-//
-//   WEAVON_WASM_PATH=.../weavon_wasm.wasm node --test bindings/node/tests/test_documents.mjs
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -162,9 +156,6 @@ function isCancelled(error) {
   return error instanceof WeavonError && error.code === ResultCode.CANCELLED;
 }
 
-// Cancels `call` after `delay` milliseconds and returns the milliseconds from
-// the cancel to the rejection. A call that ends before the cancel runs again
-// with half the delay.
 async function cancelLatency(call, delay, kind = "token") {
   for (;;) {
     const controller = new AbortController();

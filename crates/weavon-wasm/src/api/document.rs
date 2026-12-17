@@ -27,8 +27,6 @@ struct Document<'a> {
 const SOURCE_NAME: &str = "input";
 
 /// Reads a document in native mode, as the subcommands of the program do.
-/// `source` names the input in messages, and its extension helps to find
-/// the format.
 fn read(
     document: &Document<'_>,
     source: Option<&str>,
@@ -260,10 +258,6 @@ fn lint_request(request: LintRequest) -> Result<Vec<u8>, Failure> {
     Ok(text.into_bytes())
 }
 
-// ---------------------------------------------------------------------------
-// inspect, extract and check
-
-/// The request of [`inspect`] and [`check`].
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ToolRequest {
@@ -277,9 +271,8 @@ struct ToolRequest {
     clean: bool,
 }
 
-/// The request of [`extract`]: the fields of [`ToolRequest`] and the fields
-/// of the text. Serde does not apply `deny_unknown_fields` to a flattened
-/// struct, so this struct repeats the fields of [`ToolRequest`].
+/// Serde does not apply `deny_unknown_fields` to a flattened struct, so this
+/// struct repeats the fields of [`ToolRequest`].
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ExtractRequest {
@@ -297,7 +290,6 @@ struct ExtractRequest {
     envelope: bool,
 }
 
-/// Reads the document of a tool request with source spans.
 fn parse_tool_input(
     request: ToolRequest,
     context: &mut Context,
@@ -316,8 +308,9 @@ fn parse_tool_input(
 /// Returns the format, the metadata keys, the outline and the address of
 /// each top-level block, as JSON.
 ///
-/// The request fields are: `input` or `input_base64`, `from`, `source` (the
-/// source name of the addresses, default `-`), `main_content` and `clean`.
+/// The request has the fields `input` or `input_base64`, `from`, `source`
+/// (the source name of the addresses, default `-`), `main_content` and
+/// `clean`.
 pub fn inspect(request: &[u8]) -> WasmOutput {
     finish(parse(request).and_then(|request| {
         let mut context = sandboxed_context(CompatMode::Native, None);

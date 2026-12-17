@@ -90,7 +90,6 @@ pub(super) struct ConvertRequest<'a> {
     pub(super) reference_doc: Option<&'a [u8]>,
 }
 
-/// The cancel token and the deadline of a call.
 #[derive(Default)]
 pub(super) struct Control {
     pub(super) deadline: Option<Instant>,
@@ -98,7 +97,6 @@ pub(super) struct Control {
 }
 
 impl Control {
-    /// Returns a sandboxed context that stops on the token and the deadline.
     fn context(&self, mode: CompatMode) -> Context {
         let mut context = sandboxed_context(mode);
         context.set_cancel_token(self.cancel_token.clone());
@@ -283,8 +281,6 @@ pub(super) struct Document<'a> {
 const SOURCE_NAME: &str = "input";
 
 /// Reads a document in native mode, as the subcommands of the program do.
-/// `source` names the input in messages, and its extension helps to find
-/// the format.
 fn read(
     document: &Document<'_>,
     source: Option<&str>,
@@ -373,7 +369,6 @@ pub(super) fn diff(
     })
 }
 
-/// The failure of a call that its cancel token or its deadline stopped.
 fn stopped(context: &Context) -> Failure {
     match check_control(context) {
         Err(failure) => failure,
@@ -381,11 +376,8 @@ fn stopped(context: &Context) -> Failure {
     }
 }
 
-/// One document, its read settings and the control of a call.
 pub(super) struct DocumentRequest<'a> {
     pub(super) document: Document<'a>,
-    /// The source name of the addresses and the revision. With no format,
-    /// its extension helps to find the format.
     pub(super) source: Option<&'a str>,
     pub(super) main_content: bool,
     pub(super) clean: bool,
@@ -434,7 +426,6 @@ pub(super) fn lint(document: Document<'_>, format: DiagnosticFormat) -> Result<V
     Ok(text.into_bytes())
 }
 
-/// A document tool and its settings.
 pub(super) enum Tool<'a> {
     Inspect,
     Extract {
@@ -445,7 +436,6 @@ pub(super) enum Tool<'a> {
     Check,
 }
 
-/// Runs a document tool and returns its JSON result.
 pub(super) fn run_tool(request: &DocumentRequest<'_>, tool: Tool<'_>) -> Result<Vec<u8>, Failure> {
     let mut context = request.control.context(CompatMode::Native);
     check_control(&context)?;

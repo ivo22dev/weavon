@@ -1,6 +1,5 @@
 //! The C ABI gives the results of the Rust program for each file of
-//! `tests/parity/`. `tools/record_parity.py` writes the expected results
-//! from `weavon mcp` and `weavon chunk`.
+//! `tests/parity/`.
 
 #![allow(
     clippy::unwrap_used,
@@ -23,7 +22,6 @@ fn parity_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/parity")
 }
 
-/// Writes `value` as compact JSON with the object keys in order.
 fn canonical(value: JsonValue<'_>) -> String {
     let mut out = String::new();
     write_canonical(value, &mut out);
@@ -84,8 +82,6 @@ fn take(mut result: WeavonResult) -> String {
     text
 }
 
-/// The results of the C ABI for one fixture, in the members of the
-/// expected file.
 #[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]
 fn results(
     fixture: &str,
@@ -149,7 +145,7 @@ fn the_c_abi_gives_the_results_of_the_rust_program() {
             assert_eq!(
                 canonical_text(&actual),
                 canonical(root.lookup(member).unwrap()),
-                "{fixture} {member}"
+                "{fixture} {member} differs; after an intended change, run crates/weavon-c/tools/record_parity.py"
             );
         }
     }

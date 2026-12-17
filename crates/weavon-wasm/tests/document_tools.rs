@@ -1,5 +1,5 @@
-//! Host tests of the document tools of `weavon-wasm`: `inspect`, `extract`
-//! and `check`, and the read settings of `chunk`.
+//! Host tests of the document tools of `weavon-wasm` and of the read
+//! settings of `chunk`.
 
 #![allow(
     clippy::unwrap_used,

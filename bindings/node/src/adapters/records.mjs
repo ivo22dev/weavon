@@ -1,22 +1,11 @@
-// The records of the adapters: one record for each chunk of a document, or
-// one record for the whole document. The Python package gives the same
-// records (bindings/python/weavon/adapters/_records.py).
-
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { ResultCode, WeavonError, chunkAsync, extractAsync, inspectAsync } from "../../index.mjs";
 
-// The largest `tokens` of the WebAssembly module. With it, `extract` gives the
-// whole document.
 const WHOLE_DOCUMENT_TOKENS = 2 ** 32 - 1;
 const MODES = ["chunks", "document"];
 
-/**
- * Returns the bytes and the source name of a path, a `file` URL, a Blob or
- * bytes. The source name of a path is the path, of a File its name, and of
- * other data `-`.
- */
 async function read(input, source) {
   if (typeof input === "string" || input instanceof URL) {
     const path = input instanceof URL ? fileURLToPath(input) : input;
@@ -28,12 +17,7 @@ async function read(input, source) {
   return { data: input, source: source ?? "-" };
 }
 
-/**
- * A document with the address of each top-level block, and the open and
- * close lines of its untrusted-content envelope.
- */
 export class AddressedDocument {
-  /** Reads `data`, text or bytes. */
   static async read(data, { source = "-", from, mainContent = false, clean = false, cancelToken, signal } = {}) {
     const options = { mainContent, clean, cancelToken, signal };
     const inspected = await inspectAsync(data, { ...options, from, source });
@@ -53,7 +37,6 @@ export class AddressedDocument {
     this.source = source;
     this.format = format;
     this.inspected = inspected;
-    /** The whole document in its untrusted-content envelope. */
     this.enveloped = enveloped;
     this.envelope = {
       open: enveloped.slice(0, enveloped.indexOf("\n")),
@@ -69,7 +52,6 @@ export class AddressedDocument {
       .map((part) => part.address);
   }
 
-  /** The metadata of the whole document. */
   metadata() {
     return {
       source: this.source,
@@ -120,11 +102,6 @@ export class AddressedDocument {
   }
 }
 
-/**
- * Returns one record for each chunk (`mode: "chunks"`), or one record for
- * the whole document (`mode: "document"`). `input` is a path, a `file` URL,
- * a Blob or bytes.
- */
 export async function records(input, { source, mode = "chunks", maxTokens, overlapTokens, ...options } = {}) {
   if (!MODES.includes(mode)) {
     throw new WeavonError(`mode must be "chunks" or "document", not ${JSON.stringify(mode)}.`, ResultCode.INVALID_ARG);

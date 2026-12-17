@@ -293,11 +293,6 @@ function checkNotStopped(cancelToken, signal) {
   }
 }
 
-/**
- * Runs `operation` of the WebAssembly module in a worker thread. A cancel of
- * `cancelToken` or an abort of `signal` stops the worker and rejects the
- * promise after the worker has stopped.
- */
 function runStoppable(operation, request, cancelToken, signal) {
   checkNotStopped(cancelToken, signal);
   if (workerThreads === null) {
@@ -921,17 +916,17 @@ export function check(input, options) {
   return documentCall("check", input, options);
 }
 
-/** `inspect` in a worker thread that `cancelToken` or `signal` can stop. */
+/** `inspect` that `cancelToken` or `signal` can stop. With either, it runs in a worker thread. */
 export function inspectAsync(input, options) {
   return documentCallAsync("inspect", input, options);
 }
 
-/** `extract` in a worker thread that `cancelToken` or `signal` can stop. */
+/** `extract` that `cancelToken` or `signal` can stop. With either, it runs in a worker thread. */
 export function extractAsync(input, options) {
   return documentCallAsync("extract", input, options);
 }
 
-/** `check` in a worker thread that `cancelToken` or `signal` can stop. */
+/** `check` that `cancelToken` or `signal` can stop. With either, it runs in a worker thread. */
 export function checkAsync(input, options) {
   return documentCallAsync("check", input, options);
 }

@@ -1,10 +1,3 @@
-// The Node.js package gives the results of the Rust program for each file of
-// crates/weavon-c/tests/parity/ whose reader is in the loaded module.
-// crates/weavon-c/tools/record_parity.py writes the expected results from
-// `weavon mcp` and `weavon chunk`.
-//
-//   WEAVON_WASM_PATH=.../weavon_wasm.wasm node --test bindings/node/tests/test_parity.mjs
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -13,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { check, chunk, extract, inspect, version } from "../index.mjs";
 
 const PARITY = fileURLToPath(new URL("../../../crates/weavon-c/tests/parity/", import.meta.url));
-// The module feature that has the reader of each file.
-const FIXTURES = { "notes.md": "markdown", "page.html": "html", "table.csv": "office", "report.docx": "office" };
+const FIXTURE_FEATURES = { "notes.md": "markdown", "page.html": "html", "table.csv": "office", "report.docx": "office" };
+const RECORD_HINT = "differs; after an intended change, run crates/weavon-c/tools/record_parity.py";
 
 test(
   "the package gives the results of the Rust program",
@@ -23,7 +16,7 @@ test(
     const { version: current, features } = version();
     const prefix = `weavon-${current}/`;
     let compared = 0;
-    for (const [fixture, feature] of Object.entries(FIXTURES)) {
+    for (const [fixture, feature] of Object.entries(FIXTURE_FEATURES)) {
       if (!features.includes(feature)) {
         t.diagnostic(`${fixture}: the module has no ${feature} feature`);
         continue;
@@ -41,7 +34,7 @@ test(
         chunks: chunk(input, { ...options, maxTokens, overlapTokens }),
       };
       for (const [member, result] of Object.entries(actual)) {
-        assert.deepEqual(result, expected[member], `${fixture} ${member}`);
+        assert.deepEqual(result, expected[member], `${fixture} ${member} ${RECORD_HINT}`);
       }
       compared += 1;
     }
