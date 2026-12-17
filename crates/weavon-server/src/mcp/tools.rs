@@ -690,8 +690,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::mcp::document::upper_token_estimate;
     use crate::mcp::{MIB, McpConfig, PROTOCOL_VERSION, call, session, temp_root, tool_call};
+    use weavon::rag::upper_token_estimate;
 
     const LISTED: [&str; 6] = ["find", "inspect", "read", "edit", "check", "convert"];
 

@@ -7,7 +7,7 @@ use weavon::ast::sort::SortCold as _;
 use weavon::ast::source::NodePath;
 use weavon::lint::lint_document;
 use weavon::pipeline::read_bytes;
-use weavon::rag::estimate_tokens;
+use weavon::rag::upper_token_estimate;
 use weavon::{Context, Diagnostic, SourceMap};
 use weavon_core::locator::{BlockNo, Locator, Part};
 use weavon_core::revision::{AnalysisId, Revision, Sha256Digest};
@@ -160,25 +160,6 @@ fn locate(address: &str) -> Result<Locator, ToolError> {
         .map_err(|error: weavon_core::locator::LocatorError| {
             ToolError::option(format!("the address `{address}` is not valid. {error}"))
         })
-}
-
-pub(super) fn upper_token_estimate(text: &str) -> usize {
-    let mut words_and_marks = 0;
-    let mut in_word = false;
-    for c in text.chars() {
-        let word = c.is_ascii_alphanumeric();
-        words_and_marks += match c {
-            _ if word => usize::from(!in_word),
-            _ if c.is_whitespace() => 0,
-            _ if c.is_ascii() => 1,
-            _ => c.len_utf8() - 1,
-        };
-        in_word = word;
-    }
-    text.len()
-        .div_ceil(4)
-        .max(words_and_marks)
-        .max(estimate_tokens(text))
 }
 
 #[derive(Debug, PartialEq)]
