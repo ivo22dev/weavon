@@ -848,10 +848,7 @@ fn codify_into(attr: &Attr, inlines: impl ExactSizeIterator<Item = Inline>, out:
 /// math.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MathHelper {
-    /// The HTML copy of KaTeX math, or the preview or HTML output of
-    /// MathJax: nothing.
     Dropped,
-    /// The MathML copy of MathJax: the content without the `span`.
     Unwrapped,
 }
 

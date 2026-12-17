@@ -173,8 +173,6 @@ fn convert(chars: &[char], mode: TextMode, special: &mut Special, depth: usize, 
     flush(&mut word, out);
 }
 
-/// The `[` groups without an end that the `\ref` searches of one text can
-/// find before the searches stop reading `[` groups.
 const MAX_BRACKET_FAILURES: usize = 16;
 
 /// The extensions that give a character of a text token a special meaning,
@@ -193,8 +191,6 @@ struct Special {
     math_failed_until: [usize; MATH_KINDS],
     /// For each `{` of the text, the index of its `}`. Made on first use.
     brace_ends: Option<Vec<Option<usize>>>,
-    /// For each index of the text, the number of blank lines before it (see
-    /// `blank_lines`). Made on first use.
     blank_lines: Option<Vec<usize>>,
     /// The end of each math search, by delimiter kind, index and whether an
     /// escape led to the index. A later search that reaches the same state
@@ -327,17 +323,15 @@ impl Special {
         Some((raw, end))
     }
 
-    /// Returns the end of the arguments of `\ref` after the star at `at`:
-    /// spaces, groups in brackets with the spaces after each, an optional
-    /// number, then adjacent groups in braces. A brace group without an end
-    /// fails. After a tab, no group follows.
+    /// Returns the end of the arguments of `\ref` that start at `at`, after
+    /// the optional star. The arguments are spaces, groups in brackets with
+    /// the spaces after each, an optional number, and then adjacent groups in
+    /// braces. A brace group without an end fails. After a tab, no group
+    /// follows.
     fn reference_arguments(&mut self, chars: &[char], mut at: usize) -> Option<usize> {
-        let name_end = at;
+        let start = at;
         at = skip_spaces(chars, at);
-        if chars
-            .get(name_end..at)
-            .is_some_and(|run| run.contains(&'\t'))
-        {
+        if chars.get(start..at).is_some_and(|run| run.contains(&'\t')) {
             return Some(at);
         }
         #[cfg(test)]
@@ -409,8 +403,6 @@ impl Special {
         ends.get(at).copied().flatten().map(|end| end + 1)
     }
 
-    /// Returns the index after the `}` that closes the `{` at `open` in
-    /// math, when no blank line is between them.
     fn math_group_end(&mut self, chars: &[char], open: usize) -> Option<usize> {
         let end = self.brace_end(chars, open)?;
         let lines = self.blank_lines.get_or_insert_with(|| blank_lines(chars));
@@ -624,8 +616,7 @@ fn opens_after(before: Option<char>) -> bool {
 }
 
 /// Whether the mark at `at` can open a quotation of its kind inside a
-/// quotation of the other kind: after the start, white space or punctuation
-/// that `smart` reads, and before a character that is not white space.
+/// quotation of the other kind.
 fn opens_inside(chars: &[char], at: usize) -> bool {
     let before = at.checked_sub(1).and_then(|before| chars.get(before));
     opens_after(before.copied()) && chars.get(at + 1).is_some_and(|c| !is_space(*c))
@@ -887,8 +878,6 @@ mod tests {
         );
     }
 
-    // Each dollar starts a search that skips the brace groups after it. In
-    // `unclosed`, each group has no end, and the last dollars are math.
     // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> gives one `Str` for `nested` and
     // a `Math` at the end of `unclosed`.
     #[test]

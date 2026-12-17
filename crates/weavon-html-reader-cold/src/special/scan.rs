@@ -92,10 +92,9 @@ pub(super) fn starts_blank_line(chars: &[char], at: usize) -> bool {
     matches!(chars.get(next), Some('\n' | '\r'))
 }
 
-/// For each index of the text, the number of blank lines before it: a
-/// newline that only spaces and tabs separate from the next newline. A
-/// brace group of math with a blank line fails, also when a backslash comes
-/// before the newline.
+/// For each index of the text, the number of blank lines before it. A brace
+/// group of math with a blank line fails, also when a backslash comes before
+/// the newline.
 pub(super) fn blank_lines(chars: &[char]) -> Vec<usize> {
     let mut lines = Vec::with_capacity(chars.len() + 1);
     let mut count = 0;

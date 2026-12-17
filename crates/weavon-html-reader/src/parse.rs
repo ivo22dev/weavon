@@ -63,6 +63,12 @@ pub(crate) type Parse<T> = Result<T, Stop>;
 /// One item of a definition list: the term and the definitions.
 type DefinitionItem = (Vec<Inline>, Vec<Vec<Block>>);
 
+/// The owner of the blocks of an entry of `Parser::notes`.
+pub(crate) enum NoteOwner {
+    Note(Text),
+    DroppedFromNoteList,
+}
+
 /// The format name of a placeholder for a note reference. Input cannot make
 /// a raw inline with this format.
 pub(crate) const NOTE_REF_FORMAT: &str = "\u{0}weavon-noteref";
@@ -396,12 +402,10 @@ pub(crate) struct Parser<'a> {
     pub(crate) has_main_div: bool,
     /// The messages, each with the index of the token that it is about.
     pub(crate) logs: Vec<(usize, LogMessage)>,
-    /// The notes of the document: the identifier, the content, the indexes in
+    /// The notes of the document: the owner, the content, the indexes in
     /// `heading_ends` of the headings that the content holds, and whether any
-    /// note reference was parsed inside the note. The blocks that a note list
-    /// drops have no identifier. Their headings take identifiers, and the
-    /// blocks are not in the output.
-    pub(crate) notes: Vec<(Option<Text>, Vec<Block>, std::ops::Range<usize>, bool)>,
+    /// note reference was parsed inside the note.
+    pub(crate) notes: Vec<(NoteOwner, Vec<Block>, std::ops::Range<usize>, bool)>,
     /// The note references that the parse made, with the ones of failed
     /// attempts. With none, no inline of the result is a note reference.
     pub(crate) note_refs: usize,
@@ -766,8 +770,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Fails at the end of the input: an element looked for its close tag
-    /// there.
     pub(crate) fn fail_at_end(&mut self) -> Stop {
         self.furthest_failure = self.tokens.tokens.len();
         Stop::Fail

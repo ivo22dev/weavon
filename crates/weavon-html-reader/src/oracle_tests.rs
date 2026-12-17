@@ -1,15 +1,12 @@
-//! Inputs with the blocks and the messages of Pandoc 3.14, one test for each
-//! row of `docs/ISSUES.md`. `tools/differential.py expect FILE` prints the
-//! rows of a case file from the oracle.
+//! Inputs with the blocks and the messages of Pandoc 3.14 for the rows of
+//! `docs/ISSUES.md` that each test names. `tools/differential.py expect FILE`
+//! prints the rows of a case file from the oracle.
 
 use weavon_ast::json;
 use weavon_core::{Context, FormatSpec, ReaderOptions, Sources};
 
-/// The format with extension changes, the input, the blocks as JSON and the
-/// messages, each as `LEVEL TEXT`.
 type Case<'a> = (&'a str, &'a str, &'a str, &'a [&'a str]);
 
-/// Reads each input as the program reads a file with that text.
 fn assert_cases(cases: &[Case]) {
     let mut failures = Vec::new();
     for &(format, input, blocks, messages) in cases {
@@ -604,10 +601,11 @@ fn a_backslash_escapes_a_carriage_return_in_tex_math() {
 }
 
 // I-HTMLR-19: the content between the items of a note list is dropped. At
-// the start or after a block, a close tag fails the list. After an item,
-// text fails the list, an element without content is skipped, and the open
-// tag of another inline element starts inline content that the close tag of
-// the list fails. A bare `hr` after an item fails the list.
+// the start, after an item or directly after a block, a close tag fails the
+// list. After an item, text fails the list, an element whose close tag comes
+// next is skipped, and the open tag of another inline element starts inline
+// content that the close tag of the list fails. A bare `hr` after an item
+// fails the list.
 #[test]
 fn a_note_list_drops_the_content_between_its_items() {
     assert_cases(&[

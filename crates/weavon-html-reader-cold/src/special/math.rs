@@ -139,10 +139,9 @@ impl Special {
         let mut at = start;
         let mut escaped = false;
         let mut visited = Vec::new();
-        // The number of states before the last brace group that the search
-        // skips. A start inside the group can still find its content, so a
-        // failure after the group fails only the states before it.
-        let mut before_group = None;
+        // A start inside a skipped brace group can still find its content, so
+        // a failure after the group fails only the states before it.
+        let mut states_before_group = None;
         let end = loop {
             // The start has its own rule (a closer there is no content), so
             // only a later state has an end that other searches share.
@@ -184,7 +183,7 @@ impl Special {
                 '{' => match self.math_group_end(chars, at) {
                     Some(end) => {
                         at = end;
-                        before_group = Some(visited.len());
+                        states_before_group = Some(visited.len());
                     }
                     None => break MathEnd::FailedUntil(at),
                 },
@@ -198,7 +197,7 @@ impl Special {
                 _ => at += 1,
             }
         };
-        let skipped = |index: usize| before_group.is_some_and(|before| index < before);
+        let skipped = |index: usize| states_before_group.is_some_and(|before| index < before);
         for (index, (at, escaped)) in visited.into_iter().enumerate() {
             let end = match end {
                 MathEnd::FailedUntil(_) if skipped(index) => MathEnd::Rejected,
@@ -207,7 +206,7 @@ impl Special {
             self.math_ends.insert((kind, at, escaped), end);
         }
         match end {
-            MathEnd::FailedUntil(_) if before_group.is_some() => MathEnd::Rejected,
+            MathEnd::FailedUntil(_) if states_before_group.is_some() => MathEnd::Rejected,
             end => end,
         }
     }

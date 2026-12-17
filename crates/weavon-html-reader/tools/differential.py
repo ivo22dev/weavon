@@ -404,7 +404,6 @@ def toml_cases(path):
 
 
 def raw_string(text):
-    """Returns `text` as a Rust raw string literal."""
     hashes = "#"
     while '"' + hashes in text:
         hashes += "#"
@@ -412,8 +411,6 @@ def raw_string(text):
 
 
 def expect(cases):
-    """Prints a row of `oracle_tests.rs` for each case: the format, the input,
-    the blocks of the oracle as JSON and its messages."""
     oracle = os.environ.get("WEAVON_ORACLE_PANDOC")
     if not oracle:
         sys.exit("set WEAVON_ORACLE_PANDOC")

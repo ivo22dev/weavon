@@ -411,7 +411,8 @@ impl<'a> Parser<'a> {
         let content = self.blocks_in(name)?;
         let headings = first..self.heading_ends.len();
         let has_refs = self.note_refs > refs_before;
-        self.notes.push((Some(id), content, headings, has_refs));
+        self.notes
+            .push((NoteOwner::Note(id), content, headings, has_refs));
         Ok(())
     }
 
@@ -478,10 +479,11 @@ impl<'a> Parser<'a> {
     /// dropped blocks take identifiers, except a heading that is a block of
     /// the list after the first item.
     ///
-    /// At the start of the list or after a block, a close tag fails the
-    /// list. After an item or a block that follows an item, text fails the
-    /// list, an element whose close tag comes next is skipped, and the open
-    /// tag of another inline element is skipped and starts inline content.
+    /// At the start of the list, after an item or directly after a block, a
+    /// close tag fails the list. After an item or a block that follows an
+    /// item, text fails the list, an element whose close tag comes next is
+    /// skipped, and the open tag of another inline element is skipped and
+    /// starts inline content.
     /// The close tag of the list after that inline content fails the list,
     /// and so does an `hr` without its close tag after the first item. The
     /// list needs its close tag. When the list fails, its tags are unknown
@@ -515,7 +517,9 @@ impl<'a> Parser<'a> {
                         if !id.is_empty() {
                             let headings = headings..parser.heading_ends.len();
                             let has_refs = parser.note_refs > refs_before;
-                            parser.notes.push((Some(id), content, headings, has_refs));
+                            parser
+                                .notes
+                                .push((NoteOwner::Note(id), content, headings, has_refs));
                         }
                         (after_item, inline) = (true, false);
                         continue;
@@ -549,9 +553,9 @@ impl<'a> Parser<'a> {
                     parser.heading_ends.truncate(headings);
                 } else if parser.heading_ends.len() > headings {
                     let headings = headings..parser.heading_ends.len();
-                    parser
-                        .notes
-                        .push((None, std::mem::take(&mut dropped), headings, false));
+                    let blocks = std::mem::take(&mut dropped);
+                    let owner = NoteOwner::DroppedFromNoteList;
+                    parser.notes.push((owner, blocks, headings, false));
                 }
                 dropped.clear();
             }

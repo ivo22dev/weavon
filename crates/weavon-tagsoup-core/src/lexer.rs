@@ -50,7 +50,7 @@ pub fn tokenize_compact(input: &str) -> (CompactTokens, bool) {
     )
 }
 
-/// The `isAlpha` function of GHC: the Unicode categories L*.
+/// The `isAlpha` function of GHC, which accepts the Unicode categories L*.
 pub fn is_haskell_alpha(c: char) -> bool {
     is_haskell_alphanum(c) && !c.is_numeric()
 }
