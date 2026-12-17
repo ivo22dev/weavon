@@ -793,9 +793,7 @@ impl<'a> Parser<'a> {
                     match tag {
                         "li" => matches!(name, "ul" | "ol"),
                         "dd" | "dt" => name == "dl",
-                        "td" | "th" => {
-                            matches!(name, "tr" | "tbody" | "thead" | "tfoot" | "table")
-                        }
+                        "td" | "th" => name == "table",
                         "tr" => matches!(name, "tbody" | "thead" | "tfoot" | "table"),
                         "thead" | "tbody" | "tfoot" | "caption" | "colgroup" => name == "table",
                         "p" => is_html_block_tag(name),
@@ -833,13 +831,6 @@ impl<'a> Parser<'a> {
 
 /// The parts of the parser that the table rules use.
 impl<'a> Parser<'a> {
-    pub(crate) fn previous_is_close(&self, tag: &str) -> bool {
-        matches!(
-            self.pos.checked_sub(1).and_then(|index| self.view_at(index)),
-            Some(CompactTokenView::Close(name)) if name == tag
-        )
-    }
-
     pub(crate) fn advance(&mut self) {
         self.pos += 1;
     }
