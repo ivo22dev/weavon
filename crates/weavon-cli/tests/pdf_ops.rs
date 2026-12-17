@@ -98,17 +98,23 @@ fn pdf_info_reports_the_revision_and_never_writes() {
         ]),
         expected
     );
-    let stale = work.fails(&[
+    let stale = [
         "pdf",
         "info",
         "input.pdf",
         "--expect-sha256",
         &"0".repeat(64),
-    ]);
-    assert!(stale.contains("SHA-256"), "{stale}");
+    ];
+    assert_eq!(
+        error(&work, &stale, 4),
+        "The SHA-256 digest does not match the file.\n"
+    );
     work.fails(&["pdf", "info", "input.pdf", "--in-place"]);
     work.fails(&["pdf", "info", "input.pdf", "-o", "copy.pdf"]);
-    work.fails(&["pdf", "info", "input.md"]);
+    assert_eq!(
+        error(&work, &["pdf", "info", "input.md"], 4),
+        "The file has no PDF header.\n"
+    );
     work.write("bad.pdf", b"%PDF-1.7\nstartxref\n0\n%%EOF\n");
     work.fails(&["pdf", "info", "bad.pdf"]);
     work.fails(&["pdf", "info", "."]);
@@ -398,6 +404,7 @@ fn a_stamp_keeps_a_pdfua_file_valid_and_poppler_reads_its_text() {
     );
 }
 
+#[cfg(feature = "pdf-edit")]
 const LOCKED: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../weavon-pdf/tests/fixtures/encrypted/aes-128.pdf"
@@ -411,6 +418,7 @@ fn error(work: &Work, args: &[&str], code: i32) -> String {
     stderr.replace("\r\n", "\n")
 }
 
+#[cfg(feature = "pdf-edit")]
 #[test]
 fn pdf_failures_are_plain_sentences_that_name_the_cause() {
     let work = Work::new("errors");
@@ -468,21 +476,6 @@ fn pdf_failures_are_plain_sentences_that_name_the_cause() {
     assert!(
         past.starts_with("The page list does not fit the document ("),
         "{past}"
-    );
-    assert_eq!(
-        error(&work, &["pdf", "info", "junk.pdf"], 4),
-        "The file has no PDF header.\n"
-    );
-    let stale = [
-        "pdf",
-        "info",
-        "input.pdf",
-        "--expect-sha256",
-        &"0".repeat(64),
-    ];
-    assert_eq!(
-        error(&work, &stale, 4),
-        "The SHA-256 digest does not match the file.\n"
     );
     let folder = error(
         &work,
