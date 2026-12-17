@@ -1,7 +1,10 @@
 //! Checks blank lines and escapes of the Typst writer. Each expected text is
 //! the output of the Pandoc oracle for the same document.
 
-use weavon_ast::{Attr, Block, Format, Inline, ListAttributes, Pandoc};
+use weavon_ast::{
+    Attr, Block, Caption, Cell, ColSpec, Format, Inline, ListAttributes, Pandoc, Row, Table,
+    TableBody,
+};
 use weavon_core::{Context, Output, WriterOptions};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -57,6 +60,28 @@ fn header(id: &str, text: &str) -> Block {
 
 fn div(id: &str, blocks: Vec<Block>) -> Block {
     Block::div(Attr::new(id, vec![], vec![]), blocks)
+}
+
+/// A table with one cell, and the text that the oracle writes for it.
+fn cell(content: Vec<Block>, written: &str) -> (Vec<Block>, String) {
+    let table = Table {
+        col_specs: vec![ColSpec::default()],
+        bodies: vec![TableBody {
+            body: vec![Row {
+                cells: vec![Cell {
+                    content,
+                    ..Cell::default()
+                }],
+                ..Row::default()
+            }],
+            ..TableBody::default()
+        }],
+        ..Table::default()
+    };
+    let text = format!(
+        "#figure(\n  align(center)[#table(\n    columns: 1,\n    align: (auto,),\n    {written},\n  )]\n  , kind: table\n  )\n"
+    );
+    (vec![Block::Table(Box::new(table))], text)
 }
 
 fn definitions(items: Vec<(&str, Vec<Vec<Block>>)>) -> Block {
@@ -160,4 +185,34 @@ fn a_list_is_loose_when_an_item_starts_with_a_block_that_is_not_text_or_a_tight_
             "/ t: #block[\n]\n/ u: d\n",
         ),
     ])
+}
+
+#[test]
+fn an_empty_paragraph_at_the_end_of_a_cell_or_figure_keeps_its_blank_line() -> TestResult {
+    let empty = || Block::Para(vec![]);
+    let cells = [
+        cell(vec![empty()], "[\n\n    ]"),
+        cell(vec![plain("a"), empty()], "[a\n\n    ]"),
+        cell(vec![plain("a"), empty(), empty()], "[a\n\n    ]"),
+        cell(vec![header("", "h"), empty()], "[= h\n\n    ]"),
+        cell(vec![header("x", "h"), empty()], "[= h\n    <x>\n\n    ]"),
+        cell(vec![raw("#r"), empty()], "[#r\n\n    ]"),
+        cell(
+            vec![div("", vec![plain("d")]), empty()],
+            "[#block[\n    d\n    ]\n\n    ]",
+        ),
+    ];
+    let mut cases: Vec<(Vec<Block>, &str)> = cells
+        .iter()
+        .map(|(blocks, text)| (blocks.clone(), text.as_str()))
+        .collect();
+    cases.push((
+        vec![Block::figure(
+            Attr::default(),
+            Caption::default(),
+            vec![plain("f"), plain("g"), empty()],
+        )],
+        "#figure([f\n  g\n\n  ],\n  caption: [\n  ]\n)\n",
+    ));
+    check(cases)
 }
