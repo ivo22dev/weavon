@@ -21,11 +21,11 @@ pub(super) fn verify(
             return copied(op, docs, output, &pages, sources, saved);
         }
         Edit::Optimize => return optimized(doc, output, &sources[0].0, saved),
-        Edit::Redact { terms, .. } => {
+        Edit::Redact(targets) => {
             if pages.len() != doc.pages().map_err(failed)?.len() {
                 return Err(invalid());
             }
-            if let Some(lines) = redact::findings(&SliceSource(saved), terms).map_err(failed)? {
+            if let Some(lines) = redact::findings(&SliceSource(saved), targets).map_err(failed)? {
                 return Err(failed(format!(
                     "The redacted PDF did not pass verification. Nothing was written.\n{lines}"
                 )));

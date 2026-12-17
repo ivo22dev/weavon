@@ -24,16 +24,10 @@ pub(super) enum Edit<'a> {
     Reorder(PageRange),
     Merge,
     Repair,
-    Fill {
-        values: Vec<Setting>,
-        flatten: bool,
-    },
+    Fill { values: Vec<Setting>, flatten: bool },
     Stamp(PageRange, Stamp),
     Optimize,
-    Redact {
-        targets: Vec<RedactTarget>,
-        terms: Vec<&'a str>,
-    },
+    Redact(Vec<RedactTarget>),
 }
 
 enum Destination<'a> {
@@ -170,10 +164,7 @@ fn parse(args: &[String]) -> Result<Job<'_>> {
         },
         ("stamp", []) => Edit::Stamp(pages, stamp(&flags)?),
         ("optimize", []) => Edit::Optimize,
-        ("redact", []) => {
-            let (targets, terms) = redact::targets(&flags)?;
-            Edit::Redact { targets, terms }
-        }
+        ("redact", []) => Edit::Redact(redact::targets(&flags)?),
         _ => return Err(usage()),
     };
     let files = match op {
@@ -303,7 +294,7 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
             }
             fs::rename(&staged.0, input).map_err(io(input, "renameFile"))?;
             sync_parent(input)?;
-            if matches!(job.op, Edit::Redact { .. }) {
+            if matches!(job.op, Edit::Redact(_)) {
                 let note = format!("The undo copy {} keeps the removed text.\n", undo.display());
                 let _ = crate::stderr::text(&note);
             }
@@ -335,7 +326,7 @@ fn write(op: &Edit<'_>, docs: &[CosDoc<'_>], out: &mut Vec<u8>) -> Result<()> {
         }
         Edit::Stamp(range, stamp) => stamp_pages(doc, range, stamp, out),
         Edit::Optimize => optimize_pdf(doc, &OptimizeOptions::default(), out).map(|_| ()),
-        Edit::Redact { targets, .. } => {
+        Edit::Redact(targets) => {
             let stats = redact_pdf(doc, targets, &RedactOptions::default(), out).map_err(failed)?;
             if stats.unchecked != 0 {
                 let streams = match stats.unchecked {
