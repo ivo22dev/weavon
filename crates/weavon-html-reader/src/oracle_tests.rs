@@ -581,3 +581,24 @@ b}$</p>"#,
         ),
     ]);
 }
+
+// I-HTMLR-14 in TeX math: a backslash escapes a carriage return, which is
+// then part of the math. A carriage return without the backslash fails the
+// math.
+#[test]
+fn a_backslash_escapes_a_carriage_return_in_tex_math() {
+    assert_cases(&[
+        (
+            r#"html+tex_math_dollars"#,
+            r#"<p>$a\&#13;b$ $$a\&#13;$$ $a\&#13;&#13;b$</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"a\\\rb"]},{"t":"Space"},{"t":"Math","c":[{"t":"DisplayMath"},"a\\\r"]},{"t":"Space"},{"t":"Str","c":"$a\\"},{"t":"Space"},{"t":"Str","c":"b$"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+tex_math_single_backslash"#,
+            r#"<p>\(a\&#13;b\)</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"a\\\rb"]}]}]"#,
+            &[],
+        ),
+    ]);
+}
