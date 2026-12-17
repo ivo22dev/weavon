@@ -249,7 +249,7 @@ impl Renderer<'_> {
             if rendered.is_empty() {
                 if matches!(block, Block::Para(_)) {
                     gap = true;
-                    previous = previous.or(Some(block));
+                    previous = Some(block);
                 }
                 continue;
             }
