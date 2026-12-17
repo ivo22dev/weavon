@@ -97,8 +97,8 @@ impl Special {
     /// Returns the math content from `start` to `closer`, and the index after
     /// the closer. `kind` is the delimiter kind. The content has at least one
     /// character, no blank line and no carriage return. A backslash escapes
-    /// the next character. A balanced brace group is one unit, in which a
-    /// closer and a carriage return are text.
+    /// the next character, also a carriage return. A balanced brace group is
+    /// one unit, in which a closer and a carriage return are text.
     fn math_content(
         &mut self,
         chars: &[char],
@@ -189,7 +189,7 @@ impl Special {
                     None => break MathEnd::FailedUntil(at),
                 },
                 '\\' => {
-                    if chars.get(at + 1).is_none_or(|c| *c == '\r') {
+                    if at + 1 == chars.len() {
                         break MathEnd::FailedUntil(at);
                     }
                     at += 2;
