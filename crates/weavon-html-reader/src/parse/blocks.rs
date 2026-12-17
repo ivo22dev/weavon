@@ -95,7 +95,14 @@ impl<'a> Parser<'a> {
         match name {
             "html" | "body" => {
                 self.set_lang(attr_range);
-                self.pos += 1;
+                if self.depth == 0 {
+                    self.pos += 1;
+                } else {
+                    // Inside another element, the blocks of the element run
+                    // to its close tag or to the end of the input. A stray
+                    // close tag between them is skipped.
+                    out.extend(self.blocks_in(name)?);
+                }
                 Ok(())
             }
             "!DOCTYPE" => {
