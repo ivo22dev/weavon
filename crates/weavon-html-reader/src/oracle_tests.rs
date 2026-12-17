@@ -530,3 +530,54 @@ fn a_body_inside_another_element_runs_to_its_close_tag() {
         ),
     ]);
 }
+
+// I-HTMLR-18: TeX math reads a balanced brace group as one unit, in which
+// a closer is text. A carriage return is text in the group, and a blank
+// line fails the group, also after a backslash. A start inside an earlier
+// group can still start math.
+#[test]
+fn tex_math_reads_a_brace_group_as_one_unit() {
+    assert_cases(&[
+        (
+            r#"html+tex_math_dollars"#,
+            r#"<p>${a$}$ ${a $}$ $${b$$}$$ $x{y$z}w$</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"{a$}"]},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"{a $}"]},{"t":"Space"},{"t":"Math","c":[{"t":"DisplayMath"},"{b$$}"]},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"x{y$z}w"]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+tex_math_dollars"#,
+            r#"<p>${a$ ${a$}2$ $a\{$b$</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"${a$"},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"{a$}2"]},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"a\\{"]},{"t":"Str","c":"b$"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+tex_math_dollars"#,
+            r#"<p>${a&#13;b}$ $\text{a&#13;b}$ ${a
+&#13;b}$</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"{a\rb}"]},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"\\text{a\rb}"]},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"{a\n\rb}"]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+tex_math_dollars"#,
+            r#"<p>${a
+
+b}$ ${a\
+
+b}$</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"${a"},{"t":"SoftBreak"},{"t":"Str","c":"b}$"},{"t":"Space"},{"t":"Str","c":"${a\\"},{"t":"SoftBreak"},{"t":"Str","c":"b}$"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+tex_math_dollars"#,
+            r#"<p>$\text{ $x$ }\text{y}</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"$\\text{"},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"x"]},{"t":"Space"},{"t":"Str","c":"}\\text{y}"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+tex_math_single_backslash"#,
+            r#"<p>\(a{\)}\) \[a{\]}\] \({\)</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"a{\\)}"]},{"t":"Space"},{"t":"Math","c":[{"t":"DisplayMath"},"a{\\]}"]},{"t":"Space"},{"t":"Str","c":"\\({\\)"}]}]"#,
+            &[],
+        ),
+    ]);
+}
