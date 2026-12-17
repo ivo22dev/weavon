@@ -1883,4 +1883,32 @@ mod tests {
             "[ Para\n    [ Str \"|\"\n    , Span ( \"\" , [] , [] ) [ Str \"L\" ]\n    , Space\n    , Str \"x\"\n    , Space\n    , Str \"a|b\"\n    , Space\n    , Str \"|\"\n    , Span ( \"\" , [] , [] ) [ Str \"L\" ]\n    ]\n]\n",
         );
     }
+
+    #[test]
+    fn a_beamer_mode_name_is_an_overlay() {
+        assert_ok(
+            "latex",
+            "\\begin{itemize}\n\\item<handout> four\n\\item<beamer|handout:0> five\n\\end{itemize}\n",
+            "[ BulletList\n    [ [ Para [ Str \"four\" ] ] , [ Para [ Str \"five\" ] ] ]\n]\n",
+        );
+        for mode in [
+            "beamer",
+            "second",
+            "handout",
+            "trans",
+            "presentation",
+            "article",
+        ] {
+            assert_ok(
+                "latex",
+                &format!("a \\textbf<{mode}>{{x}} b\n"),
+                "[ Para\n    [ Str \"a\" , Space , Strong [ Str \"x\" ] , Space , Str \"b\" ]\n]\n",
+            );
+        }
+        assert_ok(
+            "latex",
+            "a \\textbf<all>{x} b\n",
+            "[ Para\n    [ Str \"a\"\n    , Space\n    , Strong [ Str \"<\" ]\n    , Str \"all>\"\n    , Span ( \"\" , [] , [] ) [ Str \"x\" ]\n    , Space\n    , Str \"b\"\n    ]\n]\n",
+        );
+    }
 }
