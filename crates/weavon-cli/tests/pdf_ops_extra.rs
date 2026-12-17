@@ -416,6 +416,26 @@ fn fill_sets_values_that_survive_a_reopen_and_refuses_an_unknown_field() {
 }
 
 #[test]
+fn fill_flatten_with_no_value_draws_the_values_that_the_form_holds() {
+    let work = Work::new("flatten-only");
+    let form = form_pdf(false);
+    work.write("form.pdf", &form);
+    work.ok(&["pdf", "fill", "form.pdf", "--flatten", "-o", "flat.pdf"]);
+    assert!(work.read("flat.pdf").starts_with(&form));
+    assert_eq!(
+        work.ok(&["pdf", "forms", "flat.pdf"]),
+        "The file has no form fields.\n"
+    );
+    let shown = work.fails(&["pdf", "verify-redaction", "flat.pdf", "--term", "A-1"]);
+    assert!(
+        shown.contains("Term 1 remains in the text of page 1."),
+        "{shown}"
+    );
+    work.fails(&["pdf", "fill", "form.pdf", "-o", "out.pdf"]);
+    work.untouched("form.pdf", &form);
+}
+
+#[test]
 fn fill_in_place_keeps_an_undo_copy_and_needs_the_current_digest() {
     let work = Work::new("fill-in-place");
     let form = form_pdf(false);
