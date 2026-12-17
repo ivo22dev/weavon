@@ -3,6 +3,7 @@
 //! with `reject`. The text of such a paragraph moves to the next paragraph of
 //! the same note. Text that no paragraph of the note takes becomes the last
 //! paragraph of the note, and text from the body never moves into a note.
+//! Moved text keeps the space that joins it to an empty paragraph.
 //! Each expected shape is the output of
 //! <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> for the same document.
 
@@ -66,10 +67,9 @@ fn cases(m: &str) -> Vec<Case> {
     let (n, n1, n2) = (text("N"), text("N1"), text("N2"));
     let foot = reference(Note::Foot);
     let a_foot = format!("{a}{foot}");
-    let body = || vec![para("", "", &a_foot), para("", "", &b)];
     let case = |note_paras, want| Case {
         note: Note::Foot,
-        body: body(),
+        body: vec![para("", "", &a_foot), para("", "", &b)],
         note_paras,
         want,
     };
@@ -90,6 +90,18 @@ fn cases(m: &str) -> Vec<Case> {
         case(
             vec![para("", m, &n1), para("Heading2", "", &text("H"))],
             "P[A^(H2[H] P[N1])] P[B]",
+        ),
+        case(
+            vec![para("", m, &n1), para("", "", "")],
+            "P[A^(P[N1 ])] P[B]",
+        ),
+        case(
+            vec![para("", m, &n1), para("", m, "")],
+            "P[A^(P[N1 ])] P[B]",
+        ),
+        case(
+            vec![para("", m, &n1), para("", "", &text(" "))],
+            "P[A^(P[N1 ])] P[B]",
         ),
         Case {
             note: Note::Foot,
