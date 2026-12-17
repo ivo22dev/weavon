@@ -9,13 +9,13 @@ use std::sync::Arc;
 
 use common::{SplitMix64, build_index, source_document, synthetic_corpus};
 use weavon_core::CancelToken;
-use weavon_core::shared::{sha256, sha256_parts};
+use weavon_core::shared::sha256;
 use weavon_index::{
     BlockKind, BlockLocator, CorpusIndex, DictCjkSegmenter, EntityKind, FileStamp, IndexBuilder,
     IndexConfig, IndexError, IndexLimits, Interrupt, KeyMatch, Query, QueryMode, TextBlock,
 };
 
-const HEADER_LEN: usize = 56;
+const HEADER_LEN: usize = 32;
 const TABLE_END: usize = HEADER_LEN + 7 * 24;
 
 fn encode(config: &IndexConfig, texts: &[(String, String)]) -> Vec<u8> {
@@ -31,8 +31,11 @@ fn open(bytes: &[u8]) -> Result<CorpusIndex, IndexError> {
 }
 
 fn reseal(file: &mut [u8]) {
-    let checksum = sha256_parts(&[&file[..24], &[0u8; 32], &file[HEADER_LEN..]]);
-    file[24..HEADER_LEN].copy_from_slice(&checksum);
+    let mut crc = flate2::Crc::new();
+    crc.update(&file[..24]);
+    crc.update(&[0; 4]);
+    crc.update(&file[28..]);
+    file[24..28].copy_from_slice(&crc.sum().to_le_bytes());
 }
 
 fn section_at(file: &[u8], index: usize) -> usize {
@@ -127,12 +130,14 @@ fn a_wrong_magic_version_or_flag_is_refused() {
     file[0] = b'X';
     assert!(matches!(open(&file), Err(IndexError::NotAnIndex)));
     let mut file = bytes.clone();
-    file[8] = 2;
+    file[8] = 1;
     reseal(&mut file);
-    assert!(matches!(
-        open(&file),
-        Err(IndexError::UnsupportedVersion(2))
-    ));
+    let error = open(&file).err().unwrap();
+    assert!(matches!(error, IndexError::UnsupportedVersion(1)));
+    assert_eq!(
+        error.to_string(),
+        "The index has format version 1, and this build reads version 2."
+    );
     let mut file = bytes.clone();
     file[10] = 1;
     reseal(&mut file);
