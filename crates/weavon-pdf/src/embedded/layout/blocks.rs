@@ -255,6 +255,7 @@ impl<'d> Layout<'d, '_> {
                 let page = self.s.sheet.headings[h_idx].page.clone();
                 self.start_page_group(page.as_ref());
                 let source = self.s.source.block(block).copied();
+                let (_, _, x, w) = source.map_or((size, lh, x, w), |f| f.frame(x, w));
                 self.heading(*level, attr, inlines, source, x, w)?
             }
             Block::HorizontalRule => self.horizontal_rule(x, w, size)?,
