@@ -564,8 +564,9 @@ mod tests {
         let native_all = text(InfoCommand::HelpAll, CompatMode::Native);
         assert_eq!(compat, crate::opts::help_text());
         assert!(native.starts_with("Weavon converts documents"), "{native}");
+        let search_group_lines = if cfg!(feature = "index") { 4 } else { 0 };
         assert!(
-            native.lines().count() <= 46,
+            native.lines().count() <= 46 + search_group_lines,
             "concise native --help should stay compact, got {} lines:\n{native}",
             native.lines().count()
         );
