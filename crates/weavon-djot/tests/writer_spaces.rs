@@ -112,6 +112,57 @@ fn a_line_breaks_at_a_space_in_a_string_like_pandoc() -> TestResult {
 }
 
 #[test]
+fn a_space_that_starts_a_line_in_a_string_is_breakable_like_pandoc() -> TestResult {
+    let ordered = |item: Vec<Block>| Block::OrderedList(Box::new((Default::default(), vec![item])));
+    let cases = [
+        (para(vec![s(" aaaa")]), 6, "{}\naaaa"),
+        (para(vec![s("  a")]), 4, "{}\n a"),
+        (para(vec![s(" "), s("x")]), 3, "{}\nx"),
+        (para(vec![s("x\n aaaa")]), 6, "x\n{}\naaaa"),
+        (
+            para(vec![s("x"), Inline::LineBreak, s(" aaaa")]),
+            6,
+            "x\\\n{}\naaaa",
+        ),
+        (
+            vec![ordered(vec![
+                Block::Para(vec![s("x")]),
+                Block::Para(vec![s(" a")]),
+            ])],
+            6,
+            "1. x\n\n   {}\n   a",
+        ),
+        (
+            vec![ordered(vec![Block::Para(vec![s(" a")])])],
+            4,
+            "1. \n   a",
+        ),
+        (
+            vec![Block::BulletList(vec![vec![Block::Para(vec![s(" aaaa")])]])],
+            6,
+            "- \n  aaaa",
+        ),
+        (
+            vec![Block::BlockQuote(vec![Block::Para(vec![s(" aaaa")])])],
+            6,
+            "> {}\n> aaaa",
+        ),
+        (para(vec![s(" a")]), 72, "{} a"),
+        (para(vec![s(" ")]), 72, "{}"),
+        (vec![ordered(vec![Block::Para(vec![s(" a")])])], 72, "1.  a"),
+    ];
+    for (blocks, columns, expected) in cases {
+        let output = write(blocks.clone(), columns, WrapOption::WrapAuto)?;
+        assert_eq!(
+            output,
+            format!("{expected}\n"),
+            "{blocks:?} at {columns} columns"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn a_space_after_a_soft_break_stays_breakable_like_pandoc() -> TestResult {
     let soft = || Inline::SoftBreak;
     let cases = [
