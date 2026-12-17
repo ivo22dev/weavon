@@ -68,6 +68,7 @@ const FIELD_NAMES = Object.freeze(
     htmlMathMethod: "html_math_method",
     sourceDateEpoch: "source_date_epoch",
     pdfEngine: "pdf_engine",
+    referenceDoc: "reference_doc",
     mainContent: "main_content",
     baseUrl: "base_url",
     tableOfContents: "table_of_contents",

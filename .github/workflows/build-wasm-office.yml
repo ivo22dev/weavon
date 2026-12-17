@@ -1,0 +1,53 @@
+name: Build WASM Office
+on:
+  workflow_dispatch:
+  push:
+    tags: ['wasm-office-*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust and WebAssembly target
+        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+      - name: Build Markdown, HTML and Office
+        run: |
+          cargo +stable build --locked --profile dist-wasm --target wasm32-unknown-unknown \
+            -p weavon-wasm --no-default-features --features core-bundle,office
+      - name: Package the native JS adapter and report sizes
+        run: |
+          mkdir pkg
+          cp target/wasm32-unknown-unknown/dist-wasm/weavon_wasm.wasm pkg/
+          cp crates/weavon-wasm/js/weavon.mjs pkg/weavon.js
+          cp crates/weavon-wasm/js/weavon.d.ts pkg/
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
+          cat > pkg/package.json <<EOF
+          {
+            "name": "@ivo22dev/weavon-wasm-office",
+            "version": "$version",
+            "type": "module",
+            "main": "./weavon.js",
+            "types": "./weavon.d.ts",
+            "exports": {
+              ".": { "types": "./weavon.d.ts", "default": "./weavon.js" },
+              "./weavon_wasm.wasm": "./weavon_wasm.wasm"
+            }
+          }
+          EOF
+          {
+            echo "### WASM Office $version"
+            echo "- WASM: $(stat -c %s pkg/weavon_wasm.wasm) bytes"
+            echo "- WASM (gzip): $(gzip -9nc pkg/weavon_wasm.wasm | wc -c) bytes"
+            echo "- Package: $(cat pkg/* | wc -c) bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weavon-wasm-office
+          path: pkg/
+          if-no-files-found: error

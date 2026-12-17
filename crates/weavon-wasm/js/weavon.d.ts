@@ -214,6 +214,9 @@ export interface ConvertOptions {
   sourceDateEpoch?: number;
   /** The PDF engine. Only `embedded` exists, and it needs the `pdf` feature and native mode. */
   pdfEngine?: "embedded";
+  /** Name of the DOCX or PPTX reference document supplied in media. */
+  referenceDoc?: string;
+  "reference-doc"?: string;
   /**
    * Files that the document refers to, by relative path, for example
    * `{ "img/logo.png": bytes }`. A string value is base64 text.

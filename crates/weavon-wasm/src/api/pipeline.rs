@@ -353,6 +353,7 @@ pub(super) fn input_bytes(
 /// files together have at most `budget` bytes.
 pub(super) fn add_media(
     media: &BTreeMap<String, String>,
+    reference: Option<&str>,
     budget: usize,
     context: &mut Context,
 ) -> Result<(), Failure> {
@@ -375,6 +376,13 @@ pub(super) fn add_media(
             other => invalid(format!("the media file \"{path}\" {other}.")),
         })?;
         left -= contents.len();
+        if reference == Some(path.as_str()) {
+            context
+                .host()
+                .write_file("reference", &contents)
+                .map_err(|err| invalid(err.to_string()))?;
+            continue;
+        }
         let item = MediaItem {
             mime_type: media_type(path).into(),
             contents,

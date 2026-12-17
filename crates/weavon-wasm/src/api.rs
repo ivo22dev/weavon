@@ -284,6 +284,8 @@ struct ConvertRequest {
     html_math_method: Option<String>,
     source_date_epoch: Option<i64>,
     pdf_engine: Option<String>,
+    #[serde(alias = "reference-doc")]
+    reference_doc: Option<String>,
     #[serde(default)]
     media: BTreeMap<String, String>,
     #[serde(default)]
@@ -462,7 +464,11 @@ fn convert_request_with_context(
     let input = input_bytes(request.input.take(), request.input_base64.as_deref())?;
     let budget = MAX_INPUT_BYTES - input.len();
     let mut context = sandboxed_context(mode, request.source_date_epoch);
-    add_media(&request.media, budget, &mut context)?;
+    let reference = request.reference_doc.as_deref();
+    if reference.is_some_and(|name| !request.media.contains_key(name)) {
+        return Err(invalid("reference_doc must name a file in media."));
+    }
+    add_media(&request.media, reference, budget, &mut context)?;
 
     let from_text = match format_name(request.from.as_deref()) {
         Some(from) => from.to_owned(),
@@ -474,6 +480,7 @@ fn convert_request_with_context(
 
     let reader_options = reader_options(&request, &options, &from_spec, standalone)?;
     let mut writer_options = writer_options(&request, options, &to_spec, pdf)?;
+    writer_options.reference_doc = reference.map(|_| "reference".into());
     for (key, value) in variable_overrides {
         writer_options.variables.insert(key, value);
     }
