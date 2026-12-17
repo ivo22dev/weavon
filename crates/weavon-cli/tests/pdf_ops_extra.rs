@@ -345,14 +345,12 @@ fn fill_sets_values_that_survive_a_reopen_and_refuses_an_unknown_field() {
     work.write("form.pdf", &form);
     work.write(
         "values.json",
-        br#"{"langs": ["en", "de"], "agree": true, "id": 7}"#,
+        br#"{"langs": ["en", "de"], "agree": true, "name": 7}"#,
     );
     work.ok(&[
         "pdf",
         "fill",
         "form.pdf",
-        "--set",
-        "name=Ada Lovelace",
         "--set=size=Large",
         "--data",
         "values.json",
@@ -363,17 +361,18 @@ fn fill_sets_values_that_survive_a_reopen_and_refuses_an_unknown_field() {
     assert!(filled.starts_with(&form));
     assert_eq!(
         work.ok(&["pdf", "forms", "filled.pdf"]),
-        "Field: name\nType: text\nValue: Ada Lovelace\nFlags: required\n\n\
+        "Field: name\nType: text\nValue: 7\nFlags: required\n\n\
          Field: agree\nType: checkbox\nValue: Yes\nOptions: Yes\n\n\
          Field: size\nType: choice\nValue: L\nOptions: S, M, L (Large)\n\n\
          Field: langs\nType: choice\nValue: en, de\nOptions: en, fr, de\n\n\
-         Field: id\nType: text\nValue: 7\nFlags: read-only\n"
+         Field: id\nType: text\nValue: A-1\nFlags: read-only\n"
     );
 
     for (args, named) in [
         (&["--set", "nope=1"][..], "nope"),
         (&["--set", "size=XL"], "size"),
         (&["--data", "bad.json"], "name"),
+        (&["--set", "id=7"], "read-only"),
     ] {
         work.write("bad.json", br#"{"name": true}"#);
         let mut all = vec!["pdf", "fill", "form.pdf"];
