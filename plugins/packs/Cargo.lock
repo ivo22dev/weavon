@@ -418,6 +418,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "weavon-plugin-kit"
+version = "0.1.0"
+dependencies = [
+ "weavon-archive",
+ "weavon-ast",
+ "weavon-plugin-sdk",
+]
+
+[[package]]
 name = "weavon-plugin-mail"
 version = "0.1.0"
 dependencies = [
