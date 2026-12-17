@@ -50,28 +50,32 @@ impl<'d> Layout<'d, '_> {
         }
         match block {
             Block::Para(inlines) | Block::Plain(inlines) => {
-                let gap = if matches!(block, Block::Plain(_)) {
-                    self.s.font_size * 0.25
-                } else {
-                    para_gap
+                let source = self.s.source.block(block).copied();
+                let gap = match source {
+                    Some(format) => format.after,
+                    None if matches!(block, Block::Plain(_)) => self.s.font_size * 0.25,
+                    None => para_gap,
                 };
                 if let Some((attr, _, target)) = single_image(inlines)
                     && let Some(ih) = self.measure_block_image_height(attr, &target.url, w, 0.0)?
                 {
                     return Ok((ih, gap));
                 }
-                let style = self.style(self.s.font_size);
+                let (size, lh, _, w) =
+                    source.map_or((self.s.font_size, lh, 0.0, w), |f| f.frame(0.0, w));
+                let style = self.para_style(size, source);
+                let align = source.map_or(self.s.text_align, |f| f.align);
                 let mut pieces = Vec::new();
                 self.measure_inlines_into(inlines, &style, 0, &mut pieces)?;
-                let lines = self.wrap_prose(&pieces, w, self.s.font_size, self.s.text_align);
+                let lines = self.wrap_prose(&pieces, w, size, align);
                 let h: f64 = lines
                     .iter()
                     .map(|line| {
-                        let (a, b) = line.line_vertical_extra(self.s.font_size, lh, &self.ts);
+                        let (a, b) = line.line_vertical_extra(size, lh, &self.ts);
                         lh + a.max(0.0) + b.max(0.0)
                     })
                     .sum();
-                Ok((h, gap))
+                Ok((source.map_or(h, |f| f.before + h), gap))
             }
             Block::LineBlock(lines) => Ok((lines.len() as f64 * lh, para_gap)),
             Block::Header(b) => {

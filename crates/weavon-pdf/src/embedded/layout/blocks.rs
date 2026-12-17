@@ -53,10 +53,8 @@ impl<'d> Layout<'d, '_> {
             if keep_inside || keep_with_next {
                 let meas_w = self.effective_width(bx, bw);
                 let mut req_h = self.measure_block_height(block, meas_w, depth)?;
-                if keep_with_next && let Some(next_block) = blocks.get(idx + 1) {
-                    let (next_h, _) =
-                        self.block_initial_fit_height(next_block, meas_w, 0.0, depth)?;
-                    req_h += next_h;
+                if keep_with_next {
+                    req_h += self.kept_height(blocks, idx, meas_w, depth)?;
                 }
                 self.ensure_keep_together(req_h)?;
                 if depth == 0 {

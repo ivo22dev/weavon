@@ -174,6 +174,7 @@ pub(super) struct BlockFormat {
     pub(super) italic: bool,
     pub(super) break_after: bool,
     pub(super) keep_next: bool,
+    pub(super) keep_lines: bool,
     pub(super) fill: Option<Rgb>,
     /// The borders of the paragraph (`w:pBdr`), in the order of
     /// [`SourceCell::edges`].
@@ -838,6 +839,7 @@ fn block_format(scene: &SceneDoc, para: &Paragraph) -> (BlockFormat, bool) {
         italic: first_text_format.italic && text_formats().all(|f| f.italic),
         break_after,
         keep_next: p.keep_next,
+        keep_lines: p.keep_lines,
         fill: p.shading.and_then(|shading| rgb(shading.fill)),
         edges: [edge(b.top), edge(b.end), edge(b.bottom), edge(b.start)],
     };
