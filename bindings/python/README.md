@@ -123,6 +123,38 @@ findings = weavon.check(text, "markdown", source_name="notes.md")["findings"]
 
 Each result has `revision`, with the source, the SHA-256 of the input and the analysis id. `extract` gives at most `tokens` tokens of text, 4000 by default. With `envelope=True`, the text is in an untrusted-content envelope. PDF, PPTX and XLSX documents have no addresses. The `block_start` of a chunk counts from 0, so the address of its first block is `b{block_start + 1}`.
 
+## AI framework adapters
+
+The adapters give Weavon documents to LangChain, LlamaIndex and code that uses MarkItDown. Each adapter works without its framework. When the framework is installed, the adapters give its `Document` class.
+
+```python
+from weavon.adapters.langchain import WeavonLoader
+from weavon.adapters.llamaindex import WeavonReader
+from weavon.adapters.markitdown import WeavonMarkItDown
+
+docs = WeavonLoader("notes.md").load()                 # Document(page_content, metadata)
+documents = WeavonReader().load_data("notes.md")       # Document(text, metadata, doc_id)
+result = WeavonMarkItDown().convert("report.docx")     # text_content, title, diagnostics
+```
+
+The loader and the reader give one document for each chunk. With `mode="document"`, they give one document for the whole file. `max_tokens` and `overlap_tokens` set the chunks, 512 and 64 by default. `WeavonReader` also works as a `file_extractor` of `SimpleDirectoryReader`.
+
+The metadata of a chunk has these members.
+
+| Member | Value |
+|---|---|
+| `source` | The path, or `-` for bytes. `source_name` changes it. |
+| `address`, `addresses` | The address of the first block, and of each block of the chunk |
+| `revision` | The source, the SHA-256 of the input and the analysis id |
+| `heading_path` | The headings above the chunk |
+| `chunk_index`, `block_start`, `block_end`, `token_estimate` | The position and the size of the chunk |
+| `document_metadata` | The metadata of the document, for example `title` |
+| `untrusted_envelope` | The `open` and `close` lines of the untrusted-content envelope of the document |
+
+To give a chunk to a language model as untrusted data, put it between the two envelope lines. A document of the whole file has `outline` in place of `heading_path`. Weavon keeps no page numbers, so the metadata has none.
+
+`WeavonMarkItDown` converts a path, bytes or a binary stream to GitHub Markdown. `convert_stream` takes the format from `stream_info` or `file_extension`. `diagnostics` holds the findings of `check`. The adapter reads local data only and does not fetch URLs.
+
 ## In-process filters
 
 `parse` reads a document into a typed `Document`. `walk` applies your callbacks to the nodes. `render` writes the result. All three steps run in process.
