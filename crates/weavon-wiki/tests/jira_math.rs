@@ -31,6 +31,50 @@ fn display(tex: &str) -> Inline {
 }
 
 #[test]
+fn jira_writer_escapes_a_mark_by_the_str_items_around_it_like_pandoc() -> TestResult {
+    let cases = [
+        (vec![s("a"), s("+"), s("b")], "a+b\n"),
+        (vec![s("a"), s("+"), s("+"), s("b")], "a\\+\\+b\n"),
+        (vec![s("a"), s("\\"), s("b")], "a\\b\n"),
+        (
+            vec![s("a\u{2005}"), s("+"), s("\u{2005}b")],
+            "a\u{2005}+\u{2005}b\n",
+        ),
+        (
+            vec![s("a\u{2005}"), s("+"), Inline::Space, s("b")],
+            "a\u{2005}\\+ b\n",
+        ),
+        (vec![s("a"), s(":"), s(")")], "a:)\n"),
+        (
+            vec![Inline::Math(MathType::InlineMath, "2+2=4".into())],
+            "2\u{2005}+\u{2005}2\u{2004}=\u{2004}4\n",
+        ),
+    ];
+    for (inlines, expected) in cases {
+        assert_eq!(write(vec![Block::Para(inlines)])?, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn jira_writer_keeps_a_mark_between_a_word_and_a_space_like_pandoc() -> TestResult {
+    let cases = [
+        ("a\u{2005}+b", "a\u{2005}+b\n"),
+        ("a+\u{2005}b", "a+\u{2005}b\n"),
+        ("a\u{a0}_b", "a\u{a0}_b\n"),
+        ("a\u{2005}\\b", "a\u{2005}\\b\n"),
+        ("a\u{2005}+-\u{2005}b", "a\u{2005}\\+\\-\u{2005}b\n"),
+        ("a?+b", "a?\\+b\n"),
+        ("+b", "\\+b\n"),
+        ("a+", "a\\+\n"),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(write(vec![Block::Para(vec![s(text)])])?, expected);
+    }
+    Ok(())
+}
+
+#[test]
 fn jira_writer_ends_a_list_item_after_display_math_like_pandoc() -> TestResult {
     let cases = [
         (
