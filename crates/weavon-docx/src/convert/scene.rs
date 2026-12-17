@@ -2,7 +2,7 @@ mod list;
 mod props;
 mod table;
 
-use weavon_scene::tree::{PandocCell, Slot, TreePath};
+use weavon_scene::tree::{PandocCell, Slot, TreePath, table_rows};
 use weavon_scene::{
     Attach, BreakKind, DocSettings, Family, FieldKind, FontFace, HeaderSet, Length, LevelDef,
     ListDef, ListId, ListInstance, ListLevel, ListMark, ListRef, NonEmpty, ParaId, ParaPiece,
@@ -16,6 +16,7 @@ use self::props::{
     HeaderKind, ParaProps, RunProps, SectionProps, StyleTable, ThemeFonts, on, twips,
 };
 use super::parts::RelsIndex;
+use super::tables::collect_table_children;
 use super::*;
 
 const MAX_DEPTH: usize = 64;
@@ -26,13 +27,18 @@ struct SourcePara {
     runs: u32,
 }
 
+struct SourceCell {
+    pandoc: PandocCell,
+    word: u32,
+    paras: Vec<SourcePara>,
+}
+
 /// The source of a body item of the reader.
 enum SourceItem {
     Para(SourcePara),
-    /// A table, and the scene cell of each Pandoc cell that has one.
     Table {
         table: TableId,
-        cells: Vec<(PandocCell, u32)>,
+        cells: Vec<SourceCell>,
     },
 }
 
@@ -143,13 +149,33 @@ impl SceneFill {
             .and_then(|style| style.attr_w(ns.w_uri, "val"));
         let (table, owners) = table::read(ns, tbl, self.styles.table(style), style)?;
         let body = self.b.body();
-        let Ok((table, _)) = self.b.table(body, table) else {
+        let Ok((table, stories)) = self.b.table(body, table) else {
             self.failed = true;
             return None;
         };
+        let mut paras = vec![Vec::new(); stories.len()];
+        let tcs = collect_table_children(tbl, ns, "tr")
+            .into_iter()
+            .flat_map(|tr| collect_table_children(tr, ns, "tc"));
+        for (tc, owner) in tcs.zip(&owners) {
+            let Some(at) = owner.map(|at| at as usize) else {
+                continue;
+            };
+            if let (Some(&story), Some(found)) = (stories.get(at), paras.get_mut(at)) {
+                self.story_paras(ns, tc, story, found, 0);
+            }
+        }
         let cells = sources
             .iter()
-            .filter_map(|&(cell, tc)| Some((cell, owners.get(tc as usize).copied().flatten()?)))
+            .filter_map(|&(pandoc, tc)| {
+                let word = owners.get(tc as usize).copied().flatten()?;
+                let paras = std::mem::take(paras.get_mut(word as usize)?);
+                Some(SourceCell {
+                    pandoc,
+                    word,
+                    paras,
+                })
+            })
             .collect();
         Some(SourceItem::Table { table, cells })
     }
@@ -271,21 +297,26 @@ impl SceneFill {
                 continue;
             };
             let ns = DocxNs::from_doc(&doc);
-            self.story_paras(&ns, doc.root(), story, 0);
+            self.story_paras(&ns, doc.root(), story, &mut Vec::new(), 0);
         }
     }
 
-    fn story_paras(&mut self, ns: &DocxNs, parent: ElemRef<'_>, story: StoryId, depth: usize) {
+    fn story_paras(
+        &mut self,
+        ns: &DocxNs,
+        parent: ElemRef<'_>,
+        story: StoryId,
+        found: &mut Vec<SourcePara>,
+        depth: usize,
+    ) {
         if depth > MAX_DEPTH {
             return;
         }
         for child in parent.elements().filter(|c| ns.in_w(*c)) {
             match child.local() {
-                "p" => {
-                    self.para(ns, child, story);
-                }
+                "p" => found.extend(self.para(ns, child, story)),
                 "sdt" | "sdtContent" | "customXml" => {
-                    self.story_paras(ns, child, story, depth + 1);
+                    self.story_paras(ns, child, story, found, depth + 1);
                 }
                 _ => {}
             }
@@ -541,8 +572,8 @@ impl SceneFill {
             };
             let items = items.get(range.clone()).unwrap_or_default();
             for item in items.iter().flatten() {
-                if let (SourceItem::Table { table, cells }, Block::Table(_)) = (item, block) {
-                    self.attach_table(TreePath::top(index), *table, cells);
+                if let (SourceItem::Table { table, cells }, Block::Table(tree)) = (item, block) {
+                    self.attach_table(TreePath::top(index), *table, cells, tree);
                 }
             }
             let paras: Vec<SourcePara> = items
@@ -571,7 +602,7 @@ impl SceneFill {
         Some(self.b.finish(doc).scene)
     }
 
-    fn attach_table(&mut self, path: TreePath, table: TableId, cells: &[(PandocCell, u32)]) {
+    fn attach_table(&mut self, path: TreePath, table: TableId, cells: &[SourceCell], tree: &Table) {
         if self
             .b
             .attach(path.clone(), Attach::Table { table })
@@ -580,8 +611,31 @@ impl SceneFill {
             self.failed = true;
             return;
         }
-        for &(cell, word) in cells {
-            self.failed |= self.b.attach_cell(path.clone(), cell, word).is_err();
+        for cell in cells {
+            let PandocCell { row, col, .. } = cell.pandoc;
+            self.failed |= self
+                .b
+                .attach_cell(path.clone(), cell.pandoc, cell.word)
+                .is_err();
+            let content = table_rows(tree)
+                .nth(row as usize)
+                .and_then(|tree_row| tree_row.cells.get(col as usize));
+            let Some(content) = content else {
+                continue;
+            };
+            let slot = Slot::Cell { row, col };
+            let mut leaves = Vec::new();
+            for (index, block) in (0..).zip(&content.content) {
+                leaf_paths(block, path.clone().child(slot, index), &mut leaves, 0);
+            }
+            let all = cell.paras.as_slice();
+            let with_runs: Vec<SourcePara> = all.iter().filter(|p| p.runs > 0).copied().collect();
+            let paras = [all, &with_runs]
+                .into_iter()
+                .find(|paras| paras.len() == leaves.len());
+            for (leaf, para) in leaves.into_iter().zip(paras.unwrap_or_default()) {
+                self.attach(leaf, &[*para]);
+            }
         }
     }
 
