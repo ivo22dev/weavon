@@ -557,15 +557,9 @@ impl Special {
         } else {
             QuoteType::SingleQuote
         };
-        let after_punctuation = before.is_none_or(|c| {
-            is_space(c)
-                || matches!(
-                    c,
-                    '-' | '.' | '\'' | '"' | '\u{201c}' | '\u{201d}' | '\u{2018}' | '\u{2019}'
-                )
-        });
-        let opens =
-            after_punctuation && after.is_some_and(|c| !is_space(c)) && self.context != Some(kind);
+        let opens = opens_after(before)
+            && after.is_some_and(|c| !is_space(c))
+            && self.context != Some(kind);
         if opens && depth < MAX_QUOTE_DEPTH {
             let table = match &self.quote_closes {
                 Some(table) => Rc::clone(table),
@@ -631,22 +625,32 @@ impl Special {
     }
 }
 
+/// Whether a quotation mark can open after `before`: the start, white
+/// space, or a character at which the inline parser of Pandoc stops.
+fn opens_after(before: Option<char>) -> bool {
+    before.is_none_or(|c| {
+        is_space(c)
+            || matches!(
+                c,
+                '-' | '.'
+                    | '$'
+                    | '\\'
+                    | '\''
+                    | '"'
+                    | '\u{201c}'
+                    | '\u{201d}'
+                    | '\u{2018}'
+                    | '\u{2019}'
+            )
+    })
+}
+
 /// Whether the mark at `at` can open a quotation of its kind inside a
 /// quotation of the other kind: after the start, white space or punctuation
 /// that `smart` reads, and before a character that is not white space.
 fn opens_inside(chars: &[char], at: usize) -> bool {
-    let before = at
-        .checked_sub(1)
-        .and_then(|before| chars.get(before))
-        .copied();
-    let after_punctuation = before.is_none_or(|c| {
-        is_space(c)
-            || matches!(
-                c,
-                '-' | '.' | '\'' | '"' | '\u{201c}' | '\u{201d}' | '\u{2018}' | '\u{2019}'
-            )
-    });
-    after_punctuation && chars.get(at + 1).is_some_and(|c| !is_space(*c))
+    let before = at.checked_sub(1).and_then(|before| chars.get(before));
+    opens_after(before.copied()) && chars.get(at + 1).is_some_and(|c| !is_space(*c))
 }
 
 /// For each mark of a text that opens a quotation, the index of its close
