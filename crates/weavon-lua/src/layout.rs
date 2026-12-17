@@ -403,7 +403,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                 };
                 match name {
                     "cblock" | "lblock" | "rblock" => {
-                        let width = magnitude(call, 1, "width")?;
+                        let width = bounded_number(call.integral(1, "width")?);
                         let limit = render_limit(cx.lua);
                         let built = match name {
                             "cblock" => layout::cblock_limited(width, doc, limit),
@@ -441,18 +441,8 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                         return Ok(push::text(cx.lua, &text)?);
                     }
                     "update_column" => {
-                        let column = call.integral(1, "i")?;
-                        let limit = render_limit(cx.lua);
-                        if column < 0
-                            && let Some(text) = doc.render_limited(limit)
-                            && !text.contains('\n')
-                            && *doc == layout::literal(text)
-                        {
-                            return Ok(Value::Integer(column.saturating_add(doc.offset() as i64)));
-                        }
-                        return Ok(Value::Integer(
-                            doc.update_column(bounded_number(column)) as i64
-                        ));
+                        let column = call.integral(1, "i")? as isize;
+                        return Ok(Value::Integer(doc.update_column_signed(column) as i64));
                     }
                     _ => unreachable!(),
                 }

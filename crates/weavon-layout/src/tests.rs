@@ -248,7 +248,7 @@ fn limited_wrapping_counts_each_repeated_indent() {
 #[test]
 fn limited_block_counts_line_attributes() {
     let doc = literal("ab");
-    let limit = 2 * (1 + std::mem::size_of::<Line>() + std::mem::size_of::<render::Attr>());
+    let limit = 2 * (std::mem::size_of::<BlockLine>() + std::mem::size_of::<render::Attr>());
     assert!(lblock_limited(1, &doc, limit - 1).is_none());
     assert_eq!(lblock_limited(1, &doc, limit).unwrap().render(None), "a\nb");
 }
@@ -430,19 +430,32 @@ fn offset_ignores_before_non_blank_at_end_of_nested_content() {
     assert_eq!((flushed.offset(), flushed.update_column(0)), (2, 2));
 }
 
-/// I-LAYOUT-04: Pandoc gives -1 for this column, and the `usize`
-/// result is 0. The other queries are equal to Pandoc.
+/// I-LAYOUT-04: the column wraps as a Haskell `Int` does. Expected values
+/// from `pandoc.layout` in <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
+/// The `usize` column gives 0 for a negative column.
 #[test]
-fn negative_column_after_overflow_becomes_zero() {
+fn columns_wrap_as_in_pandoc() {
     let max = isize::MAX.unsigned_abs();
     let doc = lblock(max, literal("")) + lblock(max, literal("")) + literal("c");
     let queries = (
         doc.offset(),
         doc.min_offset(),
         doc.height(),
+        doc.update_column_signed(0),
         doc.update_column(0),
     );
-    assert_eq!(queries, (0, 0, 1, 0));
+    assert_eq!(queries, (0, 0, 1, -1, 0));
+    assert_eq!(
+        literal("abc").update_column_signed(isize::MAX),
+        isize::MIN + 2
+    );
+    assert_eq!(literal("abc").update_column_signed(-10), -7);
+    assert_eq!(nest(2, literal("abc")).update_column_signed(-10), 5);
+    assert_eq!(
+        cblock(max, literal("ab")).update_column_signed(5),
+        isize::MIN + 4
+    );
+    assert_eq!(rblock(usize::MAX, literal("a")).offset(), max);
 }
 
 /// I-LAYOUT-05: a block keeps the count of the spaces before each line,

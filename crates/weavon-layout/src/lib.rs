@@ -69,7 +69,7 @@ pub use width::{
     real_length_narrow_context, real_length_narrow_context_no_shortcut,
 };
 
-use render::Line;
+use render::{BlockLine, Line};
 use style::StyleReq;
 use text::NodeText;
 use width::str_length;
@@ -201,7 +201,7 @@ enum Node {
     /// Text without newlines, with its width.
     Text(isize, NodeText),
     /// A block with a width and its lines.
-    Block(isize, Vec<Line>),
+    Block(isize, Vec<BlockLine>),
     /// A border that expands to the height of the adjacent blocks.
     VFill(isize, String),
     /// Content with each line prefixed by the text.
