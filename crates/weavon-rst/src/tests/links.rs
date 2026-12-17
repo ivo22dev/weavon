@@ -97,10 +97,18 @@ fn a_label_is_inline_text_without_emphasis() {
 fn a_reference_link_repeats_its_label() {
     let mut options = WriterOptions::default();
     options.reference_links = true;
-    assert_eq!(
-        write(para(vec![link(vec![s("a_"), s("b")])]), &options),
-        "`a\\_b`_\n\n.. _a\\_b: u"
-    );
+    let cases = [
+        (vec![s("a_"), s("b")], "`a\\_b`_\n\n.. _a\\_b: u"),
+        (vec![s("a:b")], "`a:b`_\n\n.. _`a:b`: u"),
+        (
+            vec![Inline::Math(weavon_ast::MathType::InlineMath, "x".into())],
+            "`:math:`x``_\n\n.. _`:math:`x``: u",
+        ),
+        (vec![Inline::Subscript(vec![s("x")])], "`x`_\n\n.. _x: u"),
+    ];
+    for (label, expected) in cases {
+        assert_eq!(write(para(vec![link(label)]), &options), expected);
+    }
 }
 
 #[test]
