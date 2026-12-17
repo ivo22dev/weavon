@@ -701,6 +701,89 @@ fn debug_text_matches_main() {
     );
 }
 
+/// The `Debug` text that `std` builds for the flat list of items. The
+/// builders give each field the flags of the caller.
+struct Derived<'a>(&'a Doc);
+
+struct Concat<'a>(Vec<Derived<'a>>);
+
+struct Shelled<'a>(&'static str, Option<&'a dyn std::fmt::Debug>, Derived<'a>);
+
+impl std::fmt::Debug for Derived<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut doc = f.debug_tuple("Doc");
+        match &self.0.0 {
+            Node::Concat(..) => {
+                doc.field(&Concat(items(self.0).into_iter().map(Derived).collect()))
+            }
+            node => match Shell::of(node) {
+                Some((shell, inner)) => {
+                    let (name, value) = shell.debug_parts();
+                    doc.field(&Shelled(name.trim_end_matches('('), value, Derived(inner)))
+                }
+                None => doc.field(node),
+            },
+        };
+        doc.finish()
+    }
+}
+
+impl std::fmt::Debug for Concat<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Concat").field(&self.0).finish()
+    }
+}
+
+impl std::fmt::Debug for Shelled<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut shell = f.debug_tuple(self.0);
+        if let Some(value) = self.1 {
+            shell.field(value);
+        }
+        shell.field(&self.2).finish()
+    }
+}
+
+/// I-LAYOUT-06: each number and string of the `Debug` text gets the flags
+/// of the caller, as in the text of `#[derive(Debug)]`.
+#[test]
+fn debug_text_keeps_the_flags_of_the_caller() {
+    assert_eq!(format!("{:+?}", blanklines(0)), "Doc(BlankLines(+0))");
+    assert_eq!(format!("{:x?}", blanklines(10)), "Doc(BlankLines(a))");
+    assert_eq!(format!("{:3?}", literal("a")), "Doc(Text(  1, \"a\"))");
+    let docs = [
+        empty(),
+        literal("a\nb") + space() + cr() + blankline(),
+        blanklines(10) + after_break(".") + vfill("|"),
+        char('é') + text("t"),
+        lblock(3, bold(literal("a")) + link("t", literal("b"))),
+        rblock(4, fg(Color::Red, literal("ab"))),
+        cblock(5, literal("a") + cr() + bg(Color::Blue, literal("b"))) + lblock(0, empty()),
+        prefixed("> ", literal("q") + cr() + nest(2, literal("r"))),
+        before_non_blank(literal("x")) + flush(literal("a") + literal("b")),
+        bold(literal("b")) + fg(Color::Red, italic(literal("i") + space())),
+        link("t", empty()) + link("u", underlined(strikeout(literal("v")))),
+    ];
+    macro_rules! same {
+        ($($spec:literal),*) => {
+            for doc in &docs {
+                $(assert_eq!(format!($spec, doc), format!($spec, Derived(doc)), "{}", $spec);)*
+            }
+        };
+    }
+    same!(
+        "{:?}",
+        "{:#?}",
+        "{:+?}",
+        "{:x?}",
+        "{:#X?}",
+        "{:5?}",
+        "{:*^7?}",
+        "{:+#08x?}",
+        "{:.1?}"
+    );
+}
+
 /// One step of a growing loop for each document shape of item 3 of the
 /// brief `layout-perf-b`.
 fn grow(shape: &str, i: usize, doc: Doc) -> Doc {
