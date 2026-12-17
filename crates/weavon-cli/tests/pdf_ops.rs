@@ -347,7 +347,6 @@ fn reorder_appends_an_update_that_lists_the_same_pages() {
     assert!(!work.0.join("bad.pdf").exists());
 }
 
-#[cfg(unix)]
 #[cfg(feature = "pdf-edit")]
 #[test]
 fn a_stamp_keeps_a_pdfua_file_valid_and_poppler_reads_its_text() {
@@ -497,6 +496,7 @@ fn pdf_failures_are_plain_sentences_that_name_the_cause() {
     assert!(!work.0.join("out.pdf").exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn info_refuses_a_symbolic_link() {
     let work = Work::new("symlink");
