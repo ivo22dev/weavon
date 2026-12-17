@@ -545,7 +545,6 @@ impl<'a> Render<'a> {
                 ends_with_space = text.ends_with(' ');
                 let spaces = LoneSpaces {
                     after_space,
-                    starts_inlines: prev.is_none(),
                     drop_line_end_spaces: self.in_heading,
                     at_line_end: matches!(next_node, None | Some(Inline::SoftBreak)),
                 };
@@ -764,10 +763,7 @@ fn escape(
         }
         at_line_start = c == '\n';
         let line_end = rest.starts_with('\n') || (rest.is_empty() && spaces.at_line_end);
-        // Pandoc keeps a space that starts a line or the inlines, unless the
-        // line also ends there.
-        let kept = line_space || (offset == 0 && spaces.starts_inlines);
-        let lone = c == ' ' && !after_space && (line_end || !kept);
+        let lone = c == ' ' && !after_space;
         after_space = c == ' ';
         let bracket_before = std::mem::replace(&mut after_bracket, c == ']');
         if lone && line_end && spaces.drop_line_end_spaces {
@@ -815,7 +811,6 @@ fn starts_with_space(group: &[Inline]) -> bool {
 #[derive(Clone, Copy, Default)]
 struct LoneSpaces {
     after_space: bool,
-    starts_inlines: bool,
     drop_line_end_spaces: bool,
     /// The line ends after the text: nothing or a soft break follows it.
     at_line_end: bool,
