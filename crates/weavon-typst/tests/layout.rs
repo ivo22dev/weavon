@@ -216,3 +216,64 @@ fn an_empty_paragraph_at_the_end_of_a_cell_or_figure_keeps_its_blank_line() -> T
     ));
     check(cases)
 }
+
+#[test]
+fn a_div_that_starts_with_a_heading_ends_a_cell_like_its_last_block() -> TestResult {
+    let section = |id: &str, blocks: Vec<Block>| {
+        let mut all = vec![header("", "H")];
+        all.extend(blocks);
+        div(id, all)
+    };
+    let cells = [
+        cell(vec![section("", vec![])], "[= H\n    ]"),
+        cell(vec![section("d", vec![])], "[= H\n    <d>]"),
+        cell(
+            vec![section("", vec![header("", "g")])],
+            "[= H\n    = g\n    ]",
+        ),
+        cell(
+            vec![section("d", vec![header("", "g")])],
+            "[= H\n    <d>\n    = g\n    ]",
+        ),
+        cell(
+            vec![section("", vec![header("g", "g")])],
+            "[= H\n    = g\n    <g>]",
+        ),
+        cell(
+            vec![section("", vec![div("", vec![header("", "g")])])],
+            "[= H\n    = g\n    ]",
+        ),
+        cell(
+            vec![div("", vec![section("", vec![])])],
+            "[#block[\n    = H\n    ]]",
+        ),
+        cell(vec![section("", vec![para("p")])], "[= H\n    p\n\n    ]"),
+        cell(vec![section("", vec![plain("p")])], "[= H\n    p]"),
+    ];
+    let mut cases: Vec<(Vec<Block>, &str)> = cells
+        .iter()
+        .map(|(blocks, text)| (blocks.clone(), text.as_str()))
+        .collect();
+    cases.extend([
+        (
+            vec![Block::figure(
+                Attr::default(),
+                Caption::default(),
+                vec![section("", vec![])],
+            )],
+            "#figure([= H\n  ],\n  caption: [\n  ]\n)\n",
+        ),
+        (vec![section("", vec![]), para("z")], "= H\nz\n"),
+        (
+            vec![
+                Block::div(
+                    Attr::new("", vec!["x".into()], vec![]),
+                    vec![Block::header(2, Attr::default(), s("Head"))],
+                ),
+                para("after"),
+            ],
+            "== Head\nafter\n",
+        ),
+    ]);
+    check(cases)
+}
