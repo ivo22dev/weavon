@@ -3,7 +3,7 @@
 
 use weavon_ast::{
     Attr, Block, Caption, Cell, ColSpec, Format, Inline, ListAttributes, Pandoc, Row, Table,
-    TableBody,
+    TableBody, Target,
 };
 use weavon_core::{Context, Output, WriterOptions};
 
@@ -276,4 +276,101 @@ fn a_div_that_starts_with_a_heading_ends_a_cell_like_its_last_block() -> TestRes
         ),
     ]);
     check(cases)
+}
+
+#[test]
+fn a_list_marker_gets_a_backslash_only_at_the_start_of_a_line_or_of_a_mark() -> TestResult {
+    let span = |classes: Vec<&str>, inlines| {
+        let classes = classes.into_iter().map(Into::into).collect();
+        Inline::span(Attr::new("", classes, vec![]), inlines)
+    };
+    let link = |inlines| Inline::link(Attr::default(), inlines, Target::default());
+    let first = |inlines: Vec<Inline>| Block::BulletList(vec![vec![Block::Plain(inlines)]]);
+    let mut cases = vec![
+        (
+            vec![Block::BulletList(vec![
+                vec![
+                    Block::Plain(vec![
+                        Inline::Str("3.".into()),
+                        Inline::Space,
+                        Inline::Str("p".into()),
+                    ]),
+                    Block::Plain(vec![
+                        Inline::Str("4.".into()),
+                        Inline::Space,
+                        Inline::Str("q".into()),
+                    ]),
+                ],
+                vec![plain("x")],
+            ])],
+            "- 3. p\n  \\4. q\n- x\n".to_string(),
+        ),
+        (vec![first(s("-"))], "- -\n".into()),
+        (
+            vec![definitions(vec![("t", vec![vec![plain("3.")]])])],
+            "/ t: 3.\n".into(),
+        ),
+        (vec![header("", "-")], "= -\n".into()),
+        (
+            vec![Block::Para(vec![Inline::Note(vec![para("3.")])])],
+            "#footnote[3.]\n".into(),
+        ),
+        (
+            vec![Block::Para(vec![link(s("-"))])],
+            "#link(\"\")[-]\n".into(),
+        ),
+        (
+            vec![first(vec![Inline::cite(vec![], s("3."))])],
+            "- 3.\n".into(),
+        ),
+        (
+            vec![first(vec![span(vec!["mark"], s("="))])],
+            "- #highlight[=]\n".into(),
+        ),
+        (
+            vec![Block::Plain(vec![
+                Inline::Str("a".into()),
+                Inline::Space,
+                span(vec![], s("3.")),
+            ])],
+            "a 3.\n".into(),
+        ),
+        (
+            vec![Block::Plain(vec![Inline::Emph(s("3."))])],
+            "#emph[\\3.]\n".into(),
+        ),
+        (
+            vec![Block::Plain(vec![Inline::Emph(vec![span(vec![], s("-"))])])],
+            "#emph[\\-]\n".into(),
+        ),
+        (
+            vec![Block::Plain(vec![Inline::Emph(vec![span(
+                vec!["mark"],
+                s("3."),
+            )])])],
+            "#emph[#highlight[3.]]\n".into(),
+        ),
+        (
+            vec![Block::Plain(vec![Inline::Emph(vec![link(s("-"))])])],
+            "#emph[#link(\"\")[-]]\n".into(),
+        ),
+        (
+            vec![Block::LineBlock(vec![s("3."), s("3.")])],
+            "\\3. \\ 3.\n".into(),
+        ),
+        (
+            vec![Block::LineBlock(vec![s("(a)"), s("(a)")])],
+            "\\(a) \\ (a)\n".into(),
+        ),
+    ];
+    cases.extend([
+        cell(vec![plain("(a)")], "[\\(a)]"),
+        cell(vec![para("3."), para("b")], "[3.\n\n    b\n\n    ]"),
+    ]);
+    check(
+        cases
+            .iter()
+            .map(|(blocks, text)| (blocks.clone(), text.as_str()))
+            .collect(),
+    )
 }
