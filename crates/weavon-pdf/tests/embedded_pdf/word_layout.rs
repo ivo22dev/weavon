@@ -930,3 +930,68 @@ fn a_word_cell_gives_each_paragraph_its_spacing_alignment_and_line_height() {
         "the other cell keeps its place"
     );
 }
+
+impl Source {
+    fn keep(mut self, next: bool, lines: bool) -> Self {
+        self.format.keep_next = next;
+        self.format.keep_lines = lines;
+        self
+    }
+}
+
+type Restyle = fn(Source) -> Source;
+
+fn pages_after_fillers(fillers: u32, last: &[(&str, Restyle)]) -> Vec<String> {
+    let texts: Vec<String> = (0..fillers)
+        .map(|n| format!("Filler{n}"))
+        .chain(last.iter().map(|(text, _)| text.to_string()))
+        .collect();
+    let reader_doc = doc(&[], texts.iter().map(|text| para(text)).collect());
+    let mut sources = Vec::new();
+    for (at, text) in (0..).zip(&texts) {
+        let source = Source::text(text, TreePath::top(at));
+        let format = at.checked_sub(fillers).and_then(|k| last.get(k as usize));
+        sources.push(match format {
+            Some((_, format)) => format(source),
+            None => source,
+        });
+    }
+    let pdf = render_word(&reader_doc, Some(flow_scene(&reader_doc, sources)));
+    check_structure(&pdf);
+    content_streams(&pdf)
+}
+
+#[test]
+fn a_chain_of_word_paragraphs_with_keep_next_goes_to_the_next_page_together() {
+    let keep: Restyle = |source| source.keep(true, false);
+    let last = [("Alpha", keep), ("Beta", keep), ("Gamma", |source| source)];
+    let pages = pages_after_fillers(49, &last);
+    assert_eq!(pages.len(), 2);
+    assert!(
+        pages[0].contains("(Filler48) Tj"),
+        "the fillers fill page 1"
+    );
+    for text in ["Alpha", "Beta", "Gamma"] {
+        assert!(
+            pages[1].contains(&format!("({text}) Tj")),
+            "{text} is on page 2"
+        );
+    }
+}
+
+#[test]
+fn a_word_paragraph_with_keep_lines_goes_whole_to_the_next_page() {
+    let long = format!("First {}Last", "word ".repeat(100));
+    let kept: Restyle = |source| {
+        let mut source = source.keep(false, true);
+        source.format.line = LineSpacing::Exact { length: twips(480) };
+        source
+    };
+    let pages = pages_after_fillers(43, &[(&long, kept)]);
+    assert_eq!(pages.len(), 2);
+    assert!(
+        !pages[0].contains("First"),
+        "no line of the paragraph on page 1"
+    );
+    assert!(pages[1].contains("First") && pages[1].contains("Last"));
+}
