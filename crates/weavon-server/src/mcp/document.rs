@@ -471,7 +471,7 @@ pub(super) fn parse_bytes(
         }
         ranges.push(range);
     }
-    sorted_starts.sort_unstable();
+    sorted_starts.sort_cold();
     Ok(Parsed {
         revision: revision(name.unwrap_or(INPUT_SOURCE), bytes),
         format,
