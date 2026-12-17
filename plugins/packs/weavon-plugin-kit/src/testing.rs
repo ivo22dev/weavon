@@ -38,7 +38,7 @@ fn attr_text(attr: &Attr) -> String {
     text
 }
 
-/// A short text of `inlines`: `[b:x]` for strong text, `[i:x]` for
+/// A short text of `inlines`. It has `[b:x]` for strong text, `[i:x]` for
 /// emphasis, `[text](url)` for a link, and `<br>` for a line break.
 pub fn inline_text(inlines: &[Inline]) -> String {
     inlines

@@ -63,14 +63,14 @@ impl Dialect for S1000d {
 
     fn custom(&self, element: &XmlElement) -> Vec<Inline> {
         find(element, "dmCode")
-            .map(code)
+            .map(data_module_code)
             .map(|code| vec![Inline::Str(code.into())])
             .unwrap_or_default()
     }
 }
 
 /// The data module code of a `dmCode` element (S1000D chapter 4.3).
-fn code(element: &XmlElement) -> String {
+fn data_module_code(element: &XmlElement) -> String {
     let part = |name: &str| attr(element, name).unwrap_or_default();
     let mut code = format!(
         "DMC-{}-{}-{}-{}{}-{}-{}{}-{}{}-{}",
@@ -104,7 +104,10 @@ fn meta(root: &XmlElement) -> Meta {
         }
     }
     if let Some(code) = find(status, "dmCode") {
-        meta.insert("identifier", MetaValue::MetaString(self::code(code).into()));
+        meta.insert(
+            "identifier",
+            MetaValue::MetaString(data_module_code(code).into()),
+        );
     }
     if let Some(issue) = find(status, "issueDate") {
         let part = |name: &str| attr(issue, name).unwrap_or_default();

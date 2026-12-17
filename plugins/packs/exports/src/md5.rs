@@ -22,7 +22,6 @@ const SHIFTS: [[u32; 4]; 4] = [
     [6, 10, 15, 21],
 ];
 
-/// An MD5 digest that takes its message in parts.
 pub(crate) struct Md5 {
     state: [u32; 4],
     block: [u8; 64],
@@ -61,7 +60,6 @@ impl Md5 {
         self.filled = rest.len();
     }
 
-    /// The digest as 32 lowercase hexadecimal digits.
     pub(crate) fn finish(mut self) -> String {
         let bits = self.length.wrapping_mul(8);
         self.update(&[0x80]);

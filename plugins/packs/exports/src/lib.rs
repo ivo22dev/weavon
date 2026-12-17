@@ -136,8 +136,6 @@ pub fn convert(input: &Input, output: &mut Output, format: Option<Format>) -> Re
     }
 }
 
-/// Reads and parses the JSON file at `index` of `archive`, and gives its
-/// tape to `read`.
 fn with_json<T>(
     archive: &mut Archive<'_>,
     index: usize,

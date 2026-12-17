@@ -50,9 +50,6 @@ fn module_refuses_inputs_in_no_format_and_broken_inputs() {
     assert_eq!(returned(exports(), &slack_day("[{")), MALFORMED);
 }
 
-/// The restricted fuel ends before a note reaches `MAX_XML_BYTES` and
-/// before a file reaches `MAX_JSON_VALUES`, so the host tests check those
-/// caps.
 #[test]
 fn module_stops_at_the_json_and_tag_caps_with_a_limit() {
     let cap = usize::try_from(MAX_JSON_BYTES).expect("the cap fits in usize");

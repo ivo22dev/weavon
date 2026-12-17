@@ -1,7 +1,3 @@
-//! Slack workspace exports. An export is a ZIP archive with the lists of the
-//! conversations, `users.json`, and one folder for each conversation with
-//! one JSON file for each day.
-
 use std::collections::BTreeMap;
 
 use weavon_ast::json::JsonValue;
@@ -10,7 +6,7 @@ use weavon_plugin_kit::doc::{DocumentWriter, words};
 use weavon_plugin_kit::zip::Archive;
 use weavon_plugin_sdk::{Failure, Output};
 
-use crate::chat::{Chat, Message, Names, Style, Syntax, decode, utc};
+use crate::chat::{Chat, Edge, Message, Names, Style, Syntax, decode, utc};
 use crate::with_json;
 
 /// The lists of the public channels, the private channels, the group
@@ -19,20 +15,20 @@ const LISTS: [&str; 4] = ["channels.json", "groups.json", "mpims.json", "dms.jso
 
 const USERS: &str = "users.json";
 
-static SYNTAX: Syntax = Syntax {
+const SYNTAX: Syntax = Syntax {
     styles: &[
-        ("*", Style::Strong),
-        ("_", Style::Emph),
-        ("~", Style::Strike),
+        ("*", Style::Strong, Edge::Word),
+        ("_", Style::Emph, Edge::Word),
+        ("~", Style::Strike, Edge::Word),
     ],
-    word_bound: true,
-    escaped: true,
+    html_escaped: true,
     quote: "&gt;",
     quote_rest: None,
     token,
 };
 
-/// Tells whether `archive` is a Slack export.
+const _: () = SYNTAX.check();
+
 pub(crate) fn is_export(archive: &Archive<'_>) -> bool {
     LISTS
         .iter()
@@ -47,8 +43,6 @@ fn str_at<'t>(value: JsonValue<'t>, path: &[&str]) -> &'t str {
         .unwrap_or_default()
 }
 
-/// The inlines of a Slack token, the text between `<` and `>`: a mention
-/// of a user or a channel, a special mention, or a link.
 fn token(text: &str, names: &Names) -> Option<Vec<Inline>> {
     let (target, label) = text.split_once('|').unwrap_or((text, ""));
     let label = decode(label);
@@ -74,7 +68,6 @@ fn token(text: &str, names: &Names) -> Option<Vec<Inline>> {
     Some(words(&shown))
 }
 
-/// One conversation of a list.
 struct Conversation {
     id: String,
     folder: String,
@@ -152,7 +145,6 @@ fn users(archive: &mut Archive<'_>) -> Result<Names, Failure> {
     })
 }
 
-/// The day files of each folder, by folder, in the order of their names.
 fn days(archive: &Archive<'_>) -> BTreeMap<String, Vec<(String, usize)>> {
     let mut folders: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
     for (index, entry) in archive.entries().iter().enumerate() {

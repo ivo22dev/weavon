@@ -1,8 +1,3 @@
-//! Evernote exports (ENEX). The plugin reads the export from start to end
-//! and keeps one note at a time. In that copy of the note, each `data`
-//! element of a resource holds only the MD5 digest and the size of its
-//! bytes, so the memory of a note does not grow with its attachments.
-
 use weavon_archive::xml::XmlElement;
 use weavon_ast::{Attr, Block, Inline, Meta, Target};
 use weavon_plugin_kit::doc::{DocumentWriter, words};
@@ -16,7 +11,6 @@ use crate::md5::Md5;
 
 const CHUNK: u64 = 64 << 10;
 
-/// A forward reader of the input that keeps a small window of it.
 struct Stream<'i> {
     input: &'i Input,
     buf: Vec<u8>,
@@ -34,8 +28,6 @@ impl<'i> Stream<'i> {
         }
     }
 
-    /// The unread bytes. They are at least `len` bytes, or the rest of the
-    /// input.
     fn window(&mut self, len: usize) -> Result<&[u8], Failure> {
         if self.buf.len() - self.at < len && self.read < self.input.len() {
             self.buf.drain(..self.at);
@@ -55,7 +47,6 @@ impl<'i> Stream<'i> {
         Ok(self.window(prefix.len())?.starts_with(prefix))
     }
 
-    /// Tells whether the next bytes are a tag with the name `name`.
     fn at_tag(&mut self, name: &[u8]) -> Result<bool, Failure> {
         let window = self.window(name.len() + 2)?;
         let after = window.get(name.len() + 1).copied();
@@ -64,8 +55,6 @@ impl<'i> Stream<'i> {
             && after.is_some_and(|byte| matches!(byte, b'>' | b'/') || byte.is_ascii_whitespace()))
     }
 
-    /// Moves to the next `<`, and gives the bytes before it to `sink`.
-    /// Gives `false` at the end of the input.
     fn seek_tag(
         &mut self,
         sink: &mut dyn FnMut(&[u8]) -> Result<(), Failure>,
@@ -85,8 +74,6 @@ impl<'i> Stream<'i> {
         }
     }
 
-    /// Moves past the next `needle`, and gives the bytes before it to
-    /// `sink`.
     fn past(
         &mut self,
         needle: &[u8],
@@ -109,7 +96,6 @@ impl<'i> Stream<'i> {
     }
 }
 
-/// The position of the first `needle` in `window`.
 fn find(window: &[u8], needle: &[u8]) -> Option<usize> {
     let first = *needle.first()?;
     let mut from = 0;
@@ -126,8 +112,6 @@ fn find(window: &[u8], needle: &[u8]) -> Option<usize> {
 const SKIP: u8 = 0xFF;
 const PAD: u8 = 0xFE;
 
-/// The value of each base64 digit, [`PAD`] for `=`, and [`SKIP`] for each
-/// other byte.
 const DIGITS: [u8; 256] = {
     let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut table = [SKIP; 256];
@@ -140,8 +124,7 @@ const DIGITS: [u8; 256] = {
     table
 };
 
-/// The MD5 digest and the size of the base64 text of a `data` element.
-struct Data {
+struct DataDigest {
     md5: Md5,
     size: u64,
     bits: u32,
@@ -150,9 +133,9 @@ struct Data {
     bytes: Vec<u8>,
 }
 
-impl Data {
+impl DataDigest {
     fn new() -> Self {
-        Data {
+        DataDigest {
             md5: Md5::new(),
             size: 0,
             bits: 0,
@@ -187,7 +170,6 @@ impl Data {
         self.size += self.bytes.len() as u64;
     }
 
-    /// The element that takes the place of the `data` element.
     fn element(mut self) -> String {
         self.bytes.clear();
         match self.count {
@@ -214,9 +196,7 @@ fn push(note: &mut Vec<u8>, bytes: &[u8]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Copies the note at the start of `stream`, with each `data` element
-/// replaced by the digest and the size of its bytes.
-fn note(stream: &mut Stream<'_>) -> Result<Vec<u8>, Failure> {
+fn note_with_digests(stream: &mut Stream<'_>) -> Result<Vec<u8>, Failure> {
     let mut note = Vec::new();
     loop {
         if !stream.seek_tag(&mut |bytes| push(&mut note, bytes))? {
@@ -243,7 +223,7 @@ fn note(stream: &mut Stream<'_>) -> Result<Vec<u8>, Failure> {
                 tag.extend_from_slice(bytes);
                 Ok(())
             })?;
-            let mut data = Data::new();
+            let mut data = DataDigest::new();
             if !tag.ends_with(b"/") {
                 stream.past(b"</data>", &mut |bytes| {
                     data.push(bytes);
@@ -258,7 +238,6 @@ fn note(stream: &mut Stream<'_>) -> Result<Vec<u8>, Failure> {
     }
 }
 
-/// A resource of a note, such as an attachment or an image of the content.
 struct Resource {
     hash: String,
     name: String,
@@ -332,7 +311,6 @@ impl Dialect for Enml<'_> {
     }
 }
 
-/// An ENEX time, such as `20261101T090000Z`, as an ISO 8601 time.
 fn time(text: &str) -> String {
     let digits = |range: std::ops::Range<usize>| {
         text.get(range)
@@ -450,7 +428,7 @@ pub(crate) fn write(input: &Input, output: &mut Output) -> Result<(), Failure> {
             stream.past(b"-->", &mut |_| Ok(()))?;
         } else if stream.at_tag(b"note")? {
             number += 1;
-            let bytes = note(&mut stream)?;
+            let bytes = note_with_digests(&mut stream)?;
             let note = xml::parse(&bytes, false)?;
             write_note(&mut doc, note.root(), number)?;
         } else {

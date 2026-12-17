@@ -1,6 +1,3 @@
-//! Inputs of the tests of the `xml` plugin and the outlines that the plugin
-//! must give for them. The host tests and the WebAssembly tests share them.
-
 #![allow(dead_code, reason = "each test program uses a part of the fixtures")]
 
 pub(crate) use weavon_plugin_kit::testing::canonical_outline;
@@ -297,7 +294,6 @@ td: ex:Revenue | 1250000 | EUR | -3
 td: ex:Loss | -12.5 | EUR | 0
 td: ex:Policy | We report in euro. |  |";
 
-/// A DITA topic with one paragraph of `count` words.
 pub(crate) fn wide_topic(count: usize) -> String {
     format!(
         "<topic id=\"t\"><title>Wide</title><body><p>{}</p></body></topic>",
@@ -305,7 +301,6 @@ pub(crate) fn wide_topic(count: usize) -> String {
     )
 }
 
-/// A DITA topic with `depth` nested `ph` elements.
 pub(crate) fn deep_topic(depth: usize) -> String {
     format!(
         "<topic id=\"t\"><title>Deep</title><body><p>{}x{}</p></body></topic>",
@@ -314,8 +309,6 @@ pub(crate) fn deep_topic(depth: usize) -> String {
     )
 }
 
-/// A DITA topic of more than `bytes` bytes, with a short topic and a long
-/// comment.
 pub(crate) fn long_topic(bytes: usize) -> String {
     format!(
         "<topic id=\"t\"><title>Long</title><!--{}--></topic>",
@@ -323,7 +316,6 @@ pub(crate) fn long_topic(bytes: usize) -> String {
     )
 }
 
-/// A DITA map with `count` topic references.
 pub(crate) fn wide_map(count: usize) -> String {
     format!(
         "<!DOCTYPE map PUBLIC \"-//OASIS//DTD DITA Map//EN\" \"map.dtd\"><map>{}</map>",
@@ -331,7 +323,6 @@ pub(crate) fn wide_map(count: usize) -> String {
     )
 }
 
-/// An XBRL instance with one context and `count` facts.
 pub(crate) fn xbrl_facts(count: usize) -> String {
     let facts: String = (0..count)
         .map(|at| format!("<ex:Fact{at} contextRef=\"c\">{at}</ex:Fact{at}>"))
@@ -343,7 +334,6 @@ pub(crate) fn xbrl_facts(count: usize) -> String {
     )
 }
 
-/// An XBRL instance with one text fact of `bytes` bytes.
 pub(crate) fn xbrl_long_fact(bytes: usize) -> String {
     format!(
         "<xbrli:xbrl xmlns:xbrli=\"http://www.xbrl.org/2003/instance\" \
@@ -352,8 +342,6 @@ pub(crate) fn xbrl_long_fact(bytes: usize) -> String {
     )
 }
 
-/// An Inline XBRL document with one `nonFraction` fact with the scale
-/// `scale`.
 pub(crate) fn ixbrl_scale(scale: &str) -> String {
     format!(
         "<html xmlns=\"http://www.w3.org/1999/xhtml\" \
@@ -363,7 +351,6 @@ pub(crate) fn ixbrl_scale(scale: &str) -> String {
     )
 }
 
-/// A DITA topic with `depth` nested `section` elements.
 pub(crate) fn deep_sections(depth: usize) -> String {
     format!(
         "<topic id=\"t\"><title>Deep</title><body>{}<p>x</p>{}</body></topic>",

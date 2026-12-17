@@ -263,9 +263,6 @@ impl<'d, D: Dialect + ?Sized> Walker<'d, D> {
         Ok(())
     }
 
-    /// Appends the inline that `make` gives for the inlines of `nodes`. A
-    /// space at the start or the end of `nodes` goes before or after the
-    /// inline.
     fn wrap(
         &self,
         nodes: &[XmlNode],

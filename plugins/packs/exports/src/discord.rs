@@ -9,32 +9,30 @@ use weavon_plugin_kit::doc::{DocumentWriter, words};
 use weavon_plugin_kit::zip::Archive;
 use weavon_plugin_sdk::{Failure, Output};
 
-use crate::chat::{Chat, Message, Names, Style, Syntax, utc};
+use crate::chat::{Chat, Edge, Message, Names, Style, Syntax, utc};
 use crate::with_json;
 
-/// The index of the channels of a package.
 pub(crate) const INDEX: &str = "messages/index.json";
 
 const USER: &str = "account/user.json";
 
-static SYNTAX: Syntax = Syntax {
+const SYNTAX: Syntax = Syntax {
     styles: &[
-        ("**", Style::Strong),
-        ("__", Style::Underline),
-        ("~~", Style::Strike),
-        ("||", Style::Spoiler),
-        ("*", Style::Emph),
-        ("_", Style::Emph),
+        ("**", Style::Strong, Edge::Any),
+        ("__", Style::Underline, Edge::Any),
+        ("~~", Style::Strike, Edge::Any),
+        ("||", Style::Spoiler, Edge::Any),
+        ("*", Style::Emph, Edge::Any),
+        ("_", Style::Emph, Edge::Word),
     ],
-    word_bound: false,
-    escaped: false,
+    html_escaped: false,
     quote: ">",
     quote_rest: Some(">>>"),
     token,
 };
 
-/// The inlines of a Discord token, the text between `<` and `>`: a
-/// mention, a custom emoji, a time, or a link.
+const _: () = SYNTAX.check();
+
 fn token(text: &str, _: &Names) -> Option<Vec<Inline>> {
     let digits = |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit());
     if let Some(id) = text.strip_prefix("@&").filter(|id| digits(id)) {
@@ -91,7 +89,6 @@ fn owner(archive: &mut Archive<'_>) -> Result<String, Failure> {
     })
 }
 
-/// The file name at the end of an attachment URL.
 fn file_name(url: &str) -> &str {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     path.rsplit('/')

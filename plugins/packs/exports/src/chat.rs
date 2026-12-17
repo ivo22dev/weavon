@@ -1,7 +1,3 @@
-//! The text markup and the output of the messages of a chat export. Each
-//! conversation is a level 1 header, each day a level 2 header, and each
-//! message a division with the class `message`.
-
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -12,8 +8,12 @@ use weavon_plugin_sdk::Failure;
 use crate::MAX_TEXT_BYTES;
 
 const MAX_STYLE_DEPTH: usize = 4;
+const MAX_STYLES: usize = 6;
+const CODE: usize = 0;
+const TOKEN: usize = 1;
+const STYLES: usize = 2;
+const DAYS_BEFORE_10000: i64 = 2_932_897;
 
-/// The names of the users and the channels of an export, by identifier.
 pub(crate) type Names = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,25 +25,20 @@ pub(crate) enum Style {
     Spoiler,
 }
 
-/// The markup of the message text of one service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Edge {
+    Word,
+    Any,
+}
+
 pub(crate) struct Syntax {
-    /// The delimiters of each style, the longer delimiters first.
-    pub(crate) styles: &'static [(&'static str, Style)],
-    /// Whether each style delimiter must be at a word boundary. Without it,
-    /// only `_` must be.
-    pub(crate) word_bound: bool,
-    /// The text has `&amp;`, `&lt;`, and `&gt;` for `&`, `<`, and `>`.
-    pub(crate) escaped: bool,
-    /// The start of a quoted line.
+    pub(crate) styles: &'static [(&'static str, Style, Edge)],
+    pub(crate) html_escaped: bool,
     pub(crate) quote: &'static str,
-    /// The start of a quotation to the end of the message.
     pub(crate) quote_rest: Option<&'static str>,
-    /// Gives the inlines of the text between `<` and `>`, or `None` when
-    /// the text is not a token of the service.
     pub(crate) token: fn(&str, &Names) -> Option<Vec<Inline>>,
 }
 
-/// One message of a conversation.
 pub(crate) struct Message<'t> {
     pub(crate) day: &'t str,
     pub(crate) time: &'t str,
@@ -53,7 +48,6 @@ pub(crate) struct Message<'t> {
     pub(crate) reply: bool,
 }
 
-/// The text of `text` with `&lt;`, `&gt;`, and `&amp;` decoded.
 pub(crate) fn decode(text: &str) -> Cow<'_, str> {
     if !text.contains('&') {
         return text.into();
@@ -73,14 +67,11 @@ fn is_space(c: Option<char>) -> bool {
     c.is_none_or(char::is_whitespace)
 }
 
-/// The inline parse of one paragraph. Each closing search that fails stays
-/// in `failed`, so a later search for the same delimiter from a later
-/// position does not run again.
 struct Inlines<'s> {
     syntax: &'s Syntax,
     names: &'s Names,
     marks: &'s [bool; 256],
-    failed: [usize; 8],
+    failed: [usize; STYLES + MAX_STYLES],
 }
 
 impl Inlines<'_> {
@@ -88,8 +79,6 @@ impl Inlines<'_> {
         push_words(out, &self.syntax.text(text));
     }
 
-    /// The position of the first `needle` after `from` in `text` that
-    /// `accept` accepts. Slot `slot` of `failed` keeps a failed search.
     fn close(
         &mut self,
         text: &str,
@@ -118,8 +107,8 @@ impl Inlines<'_> {
     /// text, `<` starts only tokens, and a token can hold spaces. In other
     /// text, a token ends before the next space or `<`.
     fn token_end(&mut self, text: &str, at: usize) -> Option<usize> {
-        if self.syntax.escaped {
-            return self.close(text, at + 1, ">", 1, |_| true);
+        if self.syntax.html_escaped {
+            return self.close(text, at + 1, ">", TOKEN, |_| true);
         }
         let rest = text.get(at + 1..)?;
         let end = rest.find(|c: char| c == '>' || c == '<' || c.is_whitespace())?;
@@ -132,12 +121,12 @@ impl Inlines<'_> {
         }
         let syntax = self.syntax;
         let before = text.get(..at)?.chars().next_back();
-        for (slot, &(delimiter, style)) in syntax.styles.iter().enumerate() {
+        for (slot, &(delimiter, style, edge)) in syntax.styles.iter().enumerate() {
             let rest = text.get(at..)?;
             if !rest.starts_with(delimiter) {
                 continue;
             }
-            let bound = syntax.word_bound || delimiter == "_";
+            let bound = edge == Edge::Word;
             let start = at + delimiter.len();
             if is_space(text.get(start..)?.chars().next()) || (bound && is_word(before)) {
                 continue;
@@ -149,14 +138,14 @@ impl Inlines<'_> {
                     .and_then(|after| after.chars().next());
                 !is_space(inner) && !(bound && is_word(after))
             };
-            let Some(end) = self.close(text, start, delimiter, slot + 2, accept) else {
+            let Some(end) = self.close(text, start, delimiter, STYLES + slot, accept) else {
                 continue;
             };
             let mut inner = Inlines {
                 syntax,
                 names: self.names,
                 marks: self.marks,
-                failed: [usize::MAX; 8],
+                failed: [usize::MAX; STYLES + MAX_STYLES],
             };
             let content = inner.parse(text.get(start..end)?, depth + 1);
             let inline = match style {
@@ -184,7 +173,7 @@ impl Inlines<'_> {
             at += skip;
             let found = match bytes.get(at) {
                 Some(b'`') => self
-                    .close(text, at + 1, "`", 0, |_| true)
+                    .close(text, at + 1, "`", CODE, |_| true)
                     .and_then(|end| {
                         let code = self.syntax.text(text.get(at + 1..end)?);
                         Some((Inline::code(Attr::default(), code.as_ref().into()), end + 1))
@@ -214,22 +203,33 @@ impl Inlines<'_> {
 }
 
 impl Syntax {
-    /// The text of `text` with the escapes of the service decoded.
+    pub(crate) const fn check(&self) {
+        assert!(self.styles.len() <= MAX_STYLES, "too many styles");
+        let mut at = 1;
+        while at < self.styles.len() {
+            let (longer, shorter) = (self.styles[at - 1].0, self.styles[at].0);
+            assert!(
+                longer.len() >= shorter.len(),
+                "a shorter delimiter comes first"
+            );
+            at += 1;
+        }
+    }
+
     fn text<'t>(&self, text: &'t str) -> Cow<'t, str> {
-        if self.escaped {
+        if self.html_escaped {
             decode(text)
         } else {
             text.into()
         }
     }
 
-    /// The bytes that can start a code span, a token, or a style.
     fn marks(&self) -> [bool; 256] {
         let mut marks = [false; 256];
         let starts = self
             .styles
             .iter()
-            .filter_map(|(delimiter, _)| delimiter.bytes().next());
+            .filter_map(|(delimiter, ..)| delimiter.bytes().next());
         for byte in starts.chain(*b"`<") {
             marks[usize::from(byte)] = true;
         }
@@ -247,7 +247,7 @@ impl Syntax {
                 syntax: self,
                 names,
                 marks: &marks,
-                failed: [usize::MAX; 8],
+                failed: [usize::MAX; STYLES + MAX_STYLES],
             };
             out.extend(parse.parse(line.trim_end(), 0));
         }
@@ -298,8 +298,6 @@ impl Syntax {
         flush(&mut quoted, true, out);
     }
 
-    /// The paragraphs, quotations, and code blocks of a message text. A code
-    /// block is between two fences of three backticks.
     fn blocks(&self, text: &str, names: &Names, out: &mut Vec<Block>) {
         let parts: Vec<&str> = text.split("```").collect();
         for (at, part) in parts.iter().enumerate() {
@@ -320,8 +318,6 @@ impl Syntax {
     }
 }
 
-/// Cuts `text` to at most [`MAX_TEXT_BYTES`] bytes, with an ellipsis after
-/// a cut.
 fn cut(text: &str) -> std::borrow::Cow<'_, str> {
     if text.len() <= MAX_TEXT_BYTES {
         return text.into();
@@ -333,7 +329,6 @@ fn cut(text: &str) -> std::borrow::Cow<'_, str> {
     format!("{}\u{2026}", text.get(..end).unwrap_or_default()).into()
 }
 
-/// The writer of the conversations of one export.
 pub(crate) struct Chat<'d, 'w> {
     doc: &'d mut DocumentWriter<'w>,
     syntax: &'static Syntax,
@@ -349,8 +344,6 @@ impl<'d, 'w> Chat<'d, 'w> {
         }
     }
 
-    /// Starts a conversation with the identifier `id` and the name `name`.
-    /// `about` is its topic or its purpose.
     pub(crate) fn conversation(
         &mut self,
         id: &str,
@@ -400,12 +393,10 @@ fn is_leap(year: i64) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
-/// The UTC day (`YYYY-MM-DD`) and time (`HH:MM`) of a count of seconds
-/// after 1970-01-01, or `None` for a time before 1970 or after 9999.
 pub(crate) fn utc(seconds: i64) -> Option<(String, String)> {
     let mut days = seconds.div_euclid(86_400);
     let second = seconds.rem_euclid(86_400);
-    if !(0..2_932_897).contains(&days) {
+    if !(0..DAYS_BEFORE_10000).contains(&days) {
         return None;
     }
     let mut year = 1970;

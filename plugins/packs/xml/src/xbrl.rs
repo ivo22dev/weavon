@@ -47,17 +47,14 @@ impl Dialect for InlineXbrl {
     }
 }
 
-/// The text of a table cell. Each run of white space is one space, the text
-/// of Inline XBRL `exclude` elements is not in it, and an ellipsis ends a
-/// text longer than [`MAX_CELL_BYTES`].
 #[derive(Default)]
-struct Brief {
+struct CellText {
     text: String,
     space: bool,
     full: bool,
 }
 
-impl Brief {
+impl CellText {
     fn push_str(&mut self, text: &str) {
         for c in text.chars() {
             if self.full {
@@ -89,20 +86,23 @@ impl Brief {
     }
 }
 
-fn brief(element: &XmlElement) -> String {
-    let mut brief = Brief::default();
-    brief.push_nodes(&element.children);
-    brief.text
+fn cell_text(element: &XmlElement) -> String {
+    let mut cell = CellText::default();
+    cell.push_nodes(&element.children);
+    cell.text
 }
 
-fn brief_str(text: &str) -> String {
-    let mut brief = Brief::default();
-    brief.push_str(text);
-    brief.text
+fn cell_str(text: &str) -> String {
+    let mut cell = CellText::default();
+    cell.push_str(text);
+    cell.text
 }
 
 fn child_text(element: &XmlElement, local: &str) -> String {
-    element.child_local(local).map(brief).unwrap_or_default()
+    element
+        .child_local(local)
+        .map(cell_text)
+        .unwrap_or_default()
 }
 
 fn period(context: &XmlElement) -> String {
@@ -120,24 +120,22 @@ fn period(context: &XmlElement) -> String {
     format!("{start}/{end}")
 }
 
-/// The dimensions of a context, with each member of its segment and its
-/// scenario as `dimension=member`.
 fn dimensions(context: &XmlElement) -> String {
     let entity = context.child_local("entity");
     let holders = [
         entity.and_then(|entity| entity.child_local("segment")),
         context.child_local("scenario"),
     ];
-    let mut brief = Brief::default();
+    let mut cell = CellText::default();
     for member in holders.into_iter().flatten().flat_map(XmlElement::elements) {
-        if !brief.text.is_empty() {
-            brief.push_str("; ");
+        if !cell.text.is_empty() {
+            cell.push_str("; ");
         }
-        brief.push_str(attr(member, "dimension").unwrap_or(member.name.local.as_str()));
-        brief.push_str("=");
-        brief.push_nodes(&member.children);
+        cell.push_str(attr(member, "dimension").unwrap_or(member.name.local.as_str()));
+        cell.push_str("=");
+        cell.push_nodes(&member.children);
     }
-    brief.text
+    cell.text
 }
 
 fn context_row(context: &XmlElement) -> [String; 4] {
@@ -145,7 +143,7 @@ fn context_row(context: &XmlElement) -> [String; 4] {
         .child_local("entity")
         .map(|entity| child_text(entity, "identifier"))
         .unwrap_or_default();
-    let id = brief_str(attr(context, "id").unwrap_or_default());
+    let id = cell_str(attr(context, "id").unwrap_or_default());
     [id, entity, period(context), dimensions(context)]
 }
 
@@ -159,12 +157,12 @@ fn context_title(context: &XmlElement) -> String {
 }
 
 fn measures(holder: &XmlElement) -> String {
-    let mut brief = Brief::default();
+    let mut cell = CellText::default();
     for measure in holder.children_local("measure") {
-        brief.push_str(" ");
-        brief.push_nodes(&measure.children);
+        cell.push_str(" ");
+        cell.push_nodes(&measure.children);
     }
-    brief.text
+    cell.text
 }
 
 fn unit_row(unit: &XmlElement) -> [String; 2] {
@@ -175,13 +173,9 @@ fn unit_row(unit: &XmlElement) -> [String; 2] {
         }
         None => measures(unit),
     };
-    [brief_str(attr(unit, "id").unwrap_or_default()), measure]
+    [cell_str(attr(unit, "id").unwrap_or_default()), measure]
 }
 
-/// The value of an Inline XBRL `nonFraction` fact. The value is its text
-/// after the transformation of `format`, the power of ten of `scale`, and
-/// the sign.
-/// `None` for a format that the plugin does not know.
 fn number(
     shown: &str,
     format: Option<&str>,
@@ -220,9 +214,6 @@ fn number(
     })
 }
 
-/// Moves the decimal point of the decimal number `digits` `scale` places
-/// to the right. `None` when `digits` is not a decimal number or `scale`
-/// is larger than [`MAX_SCALE`].
 fn shift(digits: &str, scale: i64) -> Option<String> {
     if !(-MAX_SCALE..=MAX_SCALE).contains(&scale) {
         return None;
@@ -255,7 +246,7 @@ fn shift(digits: &str, scale: i64) -> Option<String> {
 fn inline_value(fact: &XmlElement) -> String {
     match fact.name.local.as_str() {
         "nonFraction" => {
-            let shown = brief(fact);
+            let shown = cell_text(fact);
             let negative = attr(fact, "sign") == Some("-");
             number(&shown, attr(fact, "format"), attr(fact, "scale"), negative).unwrap_or(shown)
         }
@@ -264,25 +255,24 @@ fn inline_value(fact: &XmlElement) -> String {
             let denominator = child_text(fact, "denominator");
             format!("{numerator}/{denominator}")
         }
-        _ => brief(fact),
+        _ => cell_text(fact),
     }
 }
 
 fn concept(fact: &XmlElement) -> String {
-    let mut brief = Brief::default();
+    let mut cell = CellText::default();
     if is_inline(fact) {
-        brief.push_str(attr(fact, "name").unwrap_or_default());
-        return brief.text;
+        cell.push_str(attr(fact, "name").unwrap_or_default());
+        return cell.text;
     }
     if let Some(prefix) = &fact.name.prefix {
-        brief.push_str(prefix);
-        brief.push_str(":");
+        cell.push_str(prefix);
+        cell.push_str(":");
     }
-    brief.push_str(&fact.name.local);
-    brief.text
+    cell.push_str(&fact.name.local);
+    cell.text
 }
 
-/// The local part of the concept name of `fact`.
 fn concept_local(fact: &XmlElement) -> &str {
     if is_inline(fact) {
         return local(attr(fact, "name").unwrap_or_default());
@@ -296,19 +286,17 @@ fn fact_row(fact: &XmlElement) -> [String; 4] {
     } else if is_inline(fact) {
         inline_value(fact)
     } else {
-        brief(fact)
+        cell_text(fact)
     };
     [
         concept(fact),
         value,
-        brief_str(attr(fact, "unitRef").unwrap_or_default()),
-        brief_str(attr(fact, "decimals").unwrap_or_default()),
+        cell_str(attr(fact, "unitRef").unwrap_or_default()),
+        cell_str(attr(fact, "decimals").unwrap_or_default()),
     ]
 }
 
-/// Writes one table for each [`MAX_TABLE_ROWS`] rows or
-/// [`MAX_TABLE_WORDS`] words, each with the header row `head`.
-fn write_rows<const N: usize>(
+fn write_tables<const N: usize>(
     doc: &mut DocumentWriter<'_>,
     head: [&str; N],
     rows: impl Iterator<Item = [String; N]>,
@@ -337,8 +325,6 @@ fn header(doc: &mut DocumentWriter<'_>, level: i64, text: &str) -> Result<(), Fa
     doc.block(&Block::header(level, Attr::default(), words(text)))
 }
 
-/// The contexts, the units, and the facts of one XBRL report, in document
-/// order.
 #[derive(Default)]
 struct Report<'e> {
     contexts: Vec<&'e XmlElement>,
@@ -347,8 +333,6 @@ struct Report<'e> {
 }
 
 impl<'e> Report<'e> {
-    /// Adds the facts of an instance. A fact is each element with a context
-    /// outside the instance and linkbase namespaces, also in a tuple.
     fn instance_facts(&mut self, element: &'e XmlElement) {
         for child in element.elements() {
             if is_in(child, INSTANCE) || is_in(child, LINKBASE) {
@@ -362,8 +346,6 @@ impl<'e> Report<'e> {
         }
     }
 
-    /// Adds the facts, the contexts, and the units of an Inline XBRL
-    /// document.
     fn inline_parts(&mut self, element: &'e XmlElement) {
         for child in element.elements() {
             if is_inline(child) {
@@ -383,12 +365,12 @@ impl<'e> Report<'e> {
         for &fact in &self.facts {
             match concept_local(fact) {
                 "EntityRegistrantName" if meta.get("title").is_none() => {
-                    if let Some(title) = meta_text(&brief(fact)) {
+                    if let Some(title) = meta_text(&cell_text(fact)) {
                         meta.insert("title", title);
                     }
                 }
                 "DocumentPeriodEndDate" if meta.get("date").is_none() => {
-                    meta.insert("date", MetaValue::MetaString(brief(fact).into()));
+                    meta.insert("date", MetaValue::MetaString(cell_text(fact).into()));
                 }
                 _ => {}
             }
@@ -398,10 +380,10 @@ impl<'e> Report<'e> {
     fn write(self, doc: &mut DocumentWriter<'_>) -> Result<(), Failure> {
         header(doc, 1, "Contexts")?;
         let contexts = self.contexts.iter().map(|context| context_row(context));
-        write_rows(doc, ["Context", "Entity", "Period", "Dimensions"], contexts)?;
+        write_tables(doc, ["Context", "Entity", "Period", "Dimensions"], contexts)?;
         header(doc, 1, "Units")?;
         let units = self.units.iter().map(|unit| unit_row(unit));
-        write_rows(doc, ["Unit", "Measure"], units)?;
+        write_tables(doc, ["Unit", "Measure"], units)?;
         header(doc, 1, "Facts")?;
         let index: BTreeMap<&str, usize> = self
             .contexts
@@ -424,11 +406,11 @@ impl<'e> Report<'e> {
             };
             let title = match self.contexts.get(context) {
                 Some(context) => context_title(context),
-                None => brief_str(attr(first, "contextRef").unwrap_or_default()),
+                None => cell_str(attr(first, "contextRef").unwrap_or_default()),
             };
             header(doc, 2, &title)?;
             let rows = group.iter().map(|&(_, fact)| fact_row(fact));
-            write_rows(doc, ["Concept", "Value", "Unit", "Decimals"], rows)?;
+            write_tables(doc, ["Concept", "Value", "Unit", "Decimals"], rows)?;
         }
         Ok(())
     }
@@ -455,7 +437,7 @@ pub(crate) fn write_inline(root: &XmlElement, output: &mut Output) -> Result<(),
     let title = root
         .child_local("head")
         .and_then(|head| head.child_local("title"))
-        .and_then(|title| meta_text(&brief(title)));
+        .and_then(|title| meta_text(&cell_text(title)));
     if let Some(title) = title {
         meta.insert("title", title);
     }
