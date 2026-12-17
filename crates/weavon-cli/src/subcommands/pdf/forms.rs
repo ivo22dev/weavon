@@ -190,7 +190,7 @@ pub(super) fn settings(flags: &Flags<'_>) -> Result<Vec<Setting>> {
             value: UntypedValue::Text(value.into()),
         });
     }
-    if settings.is_empty() {
+    if settings.is_empty() && !flags.on("--flatten") {
         return Err(usage());
     }
     Ok(settings)
