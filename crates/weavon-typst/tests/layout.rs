@@ -62,7 +62,6 @@ fn div(id: &str, blocks: Vec<Block>) -> Block {
     Block::div(Attr::new(id, vec![], vec![]), blocks)
 }
 
-/// A table with one cell, and the text that the oracle writes for it.
 fn cell(content: Vec<Block>, written: &str) -> (Vec<Block>, String) {
     let table = Table {
         col_specs: vec![ColSpec::default()],

@@ -953,8 +953,8 @@ mod tests {
         assert_eq!((deepest, deepest_pairs), (8, 4));
     }
 
-    /// I-YAML-07: four times the digits give less than 12 times the steps,
-    /// where the conversion one digit at a time gives 16 times.
+    /// Four times the digits give less than 12 times the steps, where the
+    /// conversion one digit at a time gives 16 times (I-YAML-07).
     #[test]
     fn a_long_hexadecimal_or_octal_number_converts_in_less_than_quadratic_work() {
         let digits = |n: usize, radix: u32| -> String {

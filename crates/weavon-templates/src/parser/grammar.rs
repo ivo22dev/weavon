@@ -11,35 +11,25 @@ use crate::categories::is_alphanumeric;
 use crate::parsec::{PErr, Pos};
 use crate::render::{Align, Node, Pipe, Variable};
 
-/// A template whose pieces are in progress.
 struct Body {
     acc: Acc,
     items: Vec<Node>,
     last: Option<PErr>,
 }
 
-/// A `$^$` whose templates are in progress.
 struct Nest {
-    /// The template that has the `$^$` as a piece, the state before the
-    /// piece, and the accumulator of the piece.
     outer: Body,
     start: Snapshot,
     piece: Acc,
     acc: Acc,
     old_col: Option<u32>,
-    /// The first template, when it has ended.
     first: Option<Node>,
     rest: Vec<Node>,
-    /// A later template in progress: the state before its blank lines, its
-    /// accumulator and the blank lines.
     tail: Option<(Snapshot, Acc, Vec<Node>)>,
 }
 
-/// What follows the end of a template of a `$^$`.
 enum Resume {
-    /// A later template of the `$^$` starts.
     Template(Box<Nest>),
-    /// The template around the `$^$` goes on, or ends with this reply.
     Outer(Result<Body, R<Node>>),
 }
 
@@ -57,9 +47,6 @@ impl Parser<'_> {
         reply
     }
 
-    /// Parses comments and then pieces. A `$^$` piece takes the rest of the
-    /// template, so each `$^$` in a chain waits on `stack` and not on the
-    /// call stack.
     fn p_template_body(&mut self) -> R<Node> {
         let mut stack: Vec<Box<Nest>> = Vec::new();
         let mut next = self.start_template();
@@ -112,8 +99,6 @@ impl Parser<'_> {
         self.start_template()
     }
 
-    /// Parses the pieces of `body` up to the end of the template, or up to
-    /// a `$^$`, which [`Self::p_nested`] would parse as the next piece.
     fn pieces(&mut self, mut body: Body) -> Result<R<Node>, Box<Nest>> {
         loop {
             let start = self.save();
@@ -146,8 +131,6 @@ impl Parser<'_> {
         }
     }
 
-    /// Adds the reply of a piece to `body`. `Err` is the reply of the
-    /// template when the piece ends it.
     fn take_piece(
         &mut self,
         mut body: Body,
@@ -178,7 +161,6 @@ impl Parser<'_> {
         Err(body.acc.ok(Node::concat(body.items)))
     }
 
-    /// Takes the reply of a template of `nest`.
     fn resume(&mut self, mut nest: Box<Nest>, done: R<Node>) -> Resume {
         match nest.tail.take() {
             None => match nest.acc.step(done) {
@@ -198,7 +180,6 @@ impl Parser<'_> {
         }
     }
 
-    /// Starts a later template of `nest`: blank lines, then a template.
     fn next_tail(&mut self, mut nest: Box<Nest>) -> Resume {
         let start = self.save();
         let mut acc = Acc::new(&self.pos);
@@ -231,7 +212,6 @@ impl Parser<'_> {
         }
     }
 
-    /// Takes the reply of a later template of `nest`, which Parsec tries.
     fn end_tail(&mut self, mut nest: Box<Nest>, start: Snapshot, reply: R<Node>) -> Resume {
         match self.attempt(|_| reply) {
             Ok((node, _, err)) => {
@@ -257,7 +237,6 @@ impl Parser<'_> {
         }
     }
 
-    /// Gives the reply of `$^$` to the template around it, as `pPiece`.
     fn end_nest(&mut self, nest: Box<Nest>, reply: R<Node>) -> Resume {
         let Nest {
             outer,
@@ -597,9 +576,6 @@ impl Parser<'_> {
         a.ok(Node::Empty)
     }
 
-    /// The `$^$` alternative of a piece. [`Self::pieces`] opens each `$^$`
-    /// before it tries a piece, so this alternative gives only the error of
-    /// a failed opening.
     fn p_nested(&mut self) -> R<Node> {
         let (_, consumed, err) = self.p_enclosed(|s| s.char_('^'))?;
         Ok((Node::Empty, consumed, err))

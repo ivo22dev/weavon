@@ -4,7 +4,6 @@
 
 use weavon_yaml::{Limits, parse};
 
-/// The budget that the error of `text` names.
 fn budget(text: &str) -> Option<usize> {
     let message = parse(text, Limits::default()).err()?.error.message;
     let (_, rest) = message.split_once("the aliases add more than ")?;

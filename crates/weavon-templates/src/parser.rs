@@ -28,7 +28,6 @@ const MAX_PARTIAL_NESTING: usize = 50;
 /// template, preventing exponential blowup in branching self-referential partials.
 const MAX_PARTIAL_LOADS: usize = 10_000;
 
-/// The largest number of `$^$` templates in progress at one time.
 const MAX_NESTS: usize = 1_000;
 
 const RESERVED: [&str; 8] = [
@@ -201,7 +200,6 @@ struct Parser<'a> {
     fatal: Option<Fatal>,
     depth: usize,
     max_depth: usize,
-    /// The number of `$^$` templates in progress.
     nests: usize,
     /// Parsed partials that did not load another partial.
     partials: Vec<PartialEntry>,

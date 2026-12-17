@@ -1,5 +1,3 @@
-//! The escapes of text in Typst markup.
-
 use std::borrow::Cow;
 
 use weavon_layout::{Doc, after_break, hcat, literal};
@@ -13,7 +11,6 @@ pub(super) enum Start {
     Mark,
     /// Other markup or a new line. Pandoc escapes `(`.
     Markup,
-    /// The break before a later line of a line block.
     Line,
 }
 

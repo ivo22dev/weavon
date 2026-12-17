@@ -41,7 +41,6 @@ struct Decimal {
 /// Resolves a scalar with its tag, or with the core schema when it is plain
 /// and has no tag or the tag `!`. A hexadecimal or octal integer can have at
 /// most 20000 significant digits (`MAX_RADIX_DIGITS`); Pandoc has no limit.
-/// The conversion takes about `n^1.6` steps for `n` digits.
 /// The error is the message of an invalid value.
 pub(crate) fn resolve<'a>(
     text: &'a str,
@@ -292,12 +291,8 @@ fn split_sign(text: &str) -> (bool, &str) {
     }
 }
 
-/// A limb of a decimal number holds 9 digits. A number is a list of limbs,
-/// the least significant first.
 const BASE: u64 = 1_000_000_000;
 
-/// Converts digits in a radix to decimal digits. A leaf of 60 bits is 15
-/// hexadecimal or 20 octal digits, and `powers[k]` is `2^(60 × 2^k)`.
 fn to_decimal(digits: &str, radix: u32) -> String {
     let leaf: usize = if radix == 16 { 15 } else { 20 };
     let mut powers: Vec<Vec<u64>> = Vec::new();
@@ -314,9 +309,6 @@ fn to_decimal(digits: &str, radix: u32) -> String {
     out
 }
 
-/// The value of digits as `high × 2^(60 × 2^k) + low`, where `low` is the
-/// last `leaf × 2^k` digits for the largest such `k`. The work is that of
-/// [`mul`].
 fn to_limbs(digits: &[u8], radix: u32, leaf: usize, powers: &[Vec<u64>]) -> Vec<u64> {
     match powers.split_last() {
         Some((power, rest)) if leaf << rest.len() < digits.len() => {
@@ -341,14 +333,11 @@ fn limbs(mut value: u64) -> Vec<u64> {
     out
 }
 
-/// The product of two numbers by the method of Karatsuba: about `n^1.6`
-/// steps for `n` limbs.
 fn mul(a: &[u64], b: &[u64]) -> Vec<u64> {
     let (a, b) = if a.len() <= b.len() { (a, b) } else { (b, a) };
     let mut out = vec![0; a.len() + b.len()];
     if a.len() < 64 {
         crate::steps::add(a.len() * b.len());
-        // A limb holds 16 products below BASE^2 before it overflows.
         for (r, rows) in a.chunks(16).enumerate() {
             for (i, x) in rows.iter().enumerate() {
                 for (o, y) in out.iter_mut().skip(16 * r + i).zip(b) {
@@ -389,7 +378,6 @@ fn mul(a: &[u64], b: &[u64]) -> Vec<u64> {
     out
 }
 
-/// Adds `x × BASE^shift` to `out`.
 fn add_at(out: &mut Vec<u64>, x: &[u64], shift: usize) {
     crate::steps::add(x.len());
     let end = shift + x.len();
@@ -410,7 +398,6 @@ fn add_at(out: &mut Vec<u64>, x: &[u64], shift: usize) {
     }
 }
 
-/// Subtracts `x` from `out`, which is not smaller.
 fn sub(out: &mut [u64], x: &[u64]) {
     crate::steps::add(x.len());
     let mut borrow = 0;

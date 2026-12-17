@@ -83,9 +83,9 @@ pub(crate) fn compose(
     Ok(composer.build(root, None))
 }
 
-/// The size of a node in the text, as the oracle counts it: one for each
-/// node and alias, and one for each character of a scalar, an anchor name
-/// and a full tag.
+/// The size of a node in the text, as the oracle counts it. It is one for
+/// each node and alias, and one for each character of a scalar, an anchor
+/// name and a full tag.
 fn own_size(raw: &Raw, anchor_sizes: &[usize]) -> usize {
     let tag = raw.tag.as_deref().map_or(0, full_tag_size);
     let properties = raw

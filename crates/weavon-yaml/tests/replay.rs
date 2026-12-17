@@ -275,8 +275,6 @@ fn a_change_after_an_end_marker_fails_only_with_another_oracle_result() {
             .cloned()
             .unwrap_or_else(|| panic!("no fixture {text:?}"))
     };
-    // The fixture, the changed text, and whether the oracle gives the same
-    // result for both.
     let changes = [
         ("a: b\n...\n", "a: y\n...\n", false),
         ("a: b\n...\n", "a: b\n...\nz: [\n", false),

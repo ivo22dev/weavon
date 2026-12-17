@@ -650,9 +650,6 @@ fn render_node<'a>(
     })
 }
 
-/// Renders the template of a `$^$` at the current column. The template of a
-/// `$^$` often ends with the next `$^$`, so a chain of them is a loop and
-/// not a recursion: `open` keeps the column and the start of each template.
 fn render_nested<'a>(
     mut node: &'a Node,
     scope: &Scope<'a>,

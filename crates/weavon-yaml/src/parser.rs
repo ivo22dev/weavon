@@ -43,7 +43,6 @@ pub(crate) enum RawKind {
 /// One document of the stream.
 pub(crate) struct RawDocument {
     pub(crate) root: Raw,
-    /// The number of characters of the name of each anchor.
     pub(crate) anchor_sizes: Vec<usize>,
 }
 
@@ -256,7 +255,6 @@ struct Parser<'a, 'b> {
     pos: usize,
     max_depth: usize,
     anchors: HashMap<String, usize>,
-    /// The number of characters of the name of each anchor.
     anchor_sizes: Vec<usize>,
     path: Vec<Segment>,
     /// The properties in front of a node, for its first key when the node is

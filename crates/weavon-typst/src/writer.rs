@@ -189,7 +189,6 @@ pub(super) fn write(
 /// Where an inline is in its list.
 #[derive(Clone, Copy)]
 struct Position {
-    /// What the inline follows when it is the first inline of its list.
     start: Option<Start>,
     /// True when the inline before it is not a space or a line break.
     attached: bool,
@@ -590,7 +589,6 @@ impl Renderer<'_> {
                 self.citations(citations, depth)?
             }
             Inline::Cite(b) => {
-                // Without its extension a citation writes only its inlines.
                 let (_, inlines) = &**b;
                 let inner = if start == Some(Start::Mark) {
                     Start::Mark
@@ -626,8 +624,6 @@ impl Renderer<'_> {
         )
     }
 
-    /// Writes a span. A span without markup writes only its inlines, so the
-    /// first of them keeps the start of the span.
     fn span(
         &mut self,
         attr: &Attr,

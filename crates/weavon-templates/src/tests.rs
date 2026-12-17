@@ -499,8 +499,8 @@ fn excess_depth_gives_too_deep_on_a_small_stack() {
     });
 }
 
-/// I-TPL-03: a `$^$` takes the rest of the template, so a template with a
-/// `$^$` on each of 500 lines nests 500 templates. The expected texts are
+/// A `$^$` takes the rest of the template, so a template with a `$^$` on
+/// each of 500 lines nests 500 templates (I-TPL-03). The expected texts are
 /// the output of the oracle.
 #[test]
 fn a_chain_of_500_nested_lines_renders_like_pandoc_on_a_small_stack() {
