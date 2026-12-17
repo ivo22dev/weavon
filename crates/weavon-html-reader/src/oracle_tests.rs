@@ -177,3 +177,52 @@ fn a_quotation_mark_opens_after_a_dollar_or_a_backslash() {
         ),
     ]);
 }
+
+// I-HTMLR-14: in a text that the math, TeX, smart or C1 rules read, a
+// carriage return is a space. In other text and in an attribute it is a
+// line break.
+#[test]
+fn a_carriage_return_is_a_space_in_a_special_text() {
+    assert_cases(&[
+        (
+            r#"html+tex_math_dollars"#,
+            r#"<p>$a&#13;b$ $c$&#13;d</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"$a"},{"t":"Space"},{"t":"Str","c":"b$"},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"c"]},{"t":"Space"},{"t":"Str","c":"d"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p>&#128;&#13;x y&#13;&#13;z</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"€"},{"t":"Space"},{"t":"Str","c":"x"},{"t":"Space"},{"t":"Str","c":"y"},{"t":"Space"},{"t":"Str","c":"z"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+smart"#,
+            r#"<p>'a'&#13;b a--&#13;c</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Quoted","c":[{"t":"SingleQuote"},[{"t":"Str","c":"a"}]]},{"t":"Space"},{"t":"Str","c":"b"},{"t":"Space"},{"t":"Str","c":"a–"},{"t":"Space"},{"t":"Str","c":"c"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+raw_tex"#,
+            r#"<p>a\&#13;b</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a\\"},{"t":"Space"},{"t":"Str","c":"b"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+smart"#,
+            r#"<p>a&#13;b &#128;&#13;&#10;c</p>"#,
+            r#"[{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Space"},{"t":"Str","c":"b"},{"t":"Space"},{"t":"Str","c":"€"},{"t":"SoftBreak"},{"t":"Str","c":"c"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html"#,
+            r#"<p><img src=x alt="&#128;&#13;b">a&#13;b</p>"#,
+            concat!(
+                r#"[{"t":"Para","c":[{"t":"Image","c":[["",[],[]],[{"t":"Str","c":""#,
+                "\u{80}",
+                r#""},{"t":"SoftBreak"},{"t":"Str","c":"b"}],["x",""]]},{"t":"Str","c":"a"},{"t":"SoftBreak"},{"t":"Str","c":"b"}]}]"#
+            ),
+            &[],
+        ),
+    ]);
+}
