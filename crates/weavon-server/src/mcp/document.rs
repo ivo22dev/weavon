@@ -5,10 +5,11 @@ use weavon::Context;
 use weavon::ast::sort::SortCold as _;
 use weavon::document_tools::{self, AddressedDocument, DEFAULT_TOKENS, locate, revision_json};
 use weavon::lint::lint_document;
-use weavon_core::PathKind;
 use weavon_core::locator::Locator;
+use weavon_core::shared::stringify_blocks;
+use weavon_core::{FormatId, PathKind};
 
-use super::handlers::io_error;
+use super::handlers::{input_format, io_error};
 use super::tools::{Out, ToolError};
 use super::{Args, McpServer};
 use crate::rpc::quote as q;
@@ -20,6 +21,26 @@ pub(super) const ITEMS_PER_DEADLINE_CHECK: usize = 1024;
 /// Omits a member with no value, by rule 7 of ADR 0003.
 pub(super) fn comma_member(key: &str, value: Option<&str>) -> String {
     value.map_or_else(String::new, |value| format!(r#","{key}":{}"#, q(value)))
+}
+
+fn is_docx(a: Args<'_>, bytes: &[u8], path: &str) -> bool {
+    input_format(a, bytes, Some(path))
+        .is_ok_and(|format| FormatId::from_name(&format) == Some(FormatId::Docx))
+}
+
+fn match_json(path: &str, line: Option<usize>, text: &str, address: Option<String>) -> String {
+    let text = text.trim();
+    let end = (0..=MAX_MATCH_TEXT.min(text.len()))
+        .rev()
+        .find(|&end| text.is_char_boundary(end))
+        .unwrap_or_default();
+    let line = line.map_or_else(String::new, |line| format!(r#","line":{line}"#));
+    format!(
+        r#"{{"path":{}{line},"text":{}{}}}"#,
+        q(path),
+        q(&text[..end]),
+        comma_member("address", address.as_deref()),
+    )
 }
 
 impl McpServer {
@@ -123,6 +144,28 @@ impl McpServer {
                 revision = weavon_data::concat2(r#","revision":"#, &revision_json(&source));
             }
             let Ok(raw) = std::str::from_utf8(&bytes) else {
+                if !is_docx(a, &bytes, &file) {
+                    continue;
+                }
+                let parsed = match parse_bytes(Some(&file), &bytes, a, cx) {
+                    Ok(parsed) => parsed,
+                    Err(error) if single => return Err(error),
+                    Err(_) => continue,
+                };
+                for (index, block) in parsed.document().blocks.iter().enumerate() {
+                    if index % ITEMS_PER_DEADLINE_CHECK == 0 {
+                        cx.check_deadline()?;
+                    }
+                    let text = stringify_blocks(std::slice::from_ref(block));
+                    if !fold(&text).contains(&needle) {
+                        continue;
+                    }
+                    if matches.len() == limit {
+                        truncated = true;
+                        break 'files;
+                    }
+                    matches.push(match_json(&file, None, &text, parsed.address(index)));
+                }
                 continue;
             };
             if raw.contains('\0') || !fold(raw).contains(&needle) {
@@ -150,18 +193,7 @@ impl McpServer {
                 let address = parsed
                     .as_ref()
                     .and_then(|p| p.block_at(start).and_then(|index| p.address(index)));
-                let line = line.trim();
-                let end = (0..=MAX_MATCH_TEXT.min(line.len()))
-                    .rev()
-                    .find(|&end| line.is_char_boundary(end))
-                    .unwrap_or_default();
-                matches.push(format!(
-                    r#"{{"path":{},"line":{},"text":{}{}}}"#,
-                    q(&file),
-                    number + 1,
-                    q(&line[..end]),
-                    comma_member("address", address.as_deref()),
-                ));
+                matches.push(match_json(&file, Some(number + 1), line, address));
             }
         }
         Ok(Out::Members(format!(
