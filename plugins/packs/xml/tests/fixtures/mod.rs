@@ -314,7 +314,7 @@ pub(crate) fn deep_topic(depth: usize) -> String {
     )
 }
 
-/// A DITA topic of more than `bytes` bytes: a short topic and a long
+/// A DITA topic of more than `bytes` bytes, with a short topic and a long
 /// comment.
 pub(crate) fn long_topic(bytes: usize) -> String {
     format!(

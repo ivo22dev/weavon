@@ -1,5 +1,5 @@
-//! Helpers of the tests of a plugin: a short text outline of the Pandoc JSON
-//! output, and a run of the release WebAssembly module in the plugin host
+//! Helpers of the tests of a plugin. These are a short text outline of the
+//! Pandoc JSON output, and a run of the release WebAssembly module in the plugin host
 //! of Weavon, `weavon_wasm_filter`, with `PluginLimits::restricted()`.
 
 #![allow(
@@ -144,7 +144,7 @@ fn meta_text(value: &MetaValue) -> String {
     }
 }
 
-/// The outline of a Pandoc JSON document: one line for each metadata
+/// The outline of a Pandoc JSON document, with one line for each metadata
 /// field, and one line for each block, list item, or table row. The
 /// output must be the canonical JSON of its document.
 pub fn canonical_outline(output: &[u8]) -> String {

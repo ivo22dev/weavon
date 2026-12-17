@@ -10,7 +10,7 @@ use weavon_ast::{
 };
 use weavon_plugin_sdk::Failure;
 
-/// A receiver of blocks: a list in memory, or the output document.
+/// A receiver of blocks, such as a list in memory or the output document.
 pub trait Sink {
     /// Takes the next block.
     ///

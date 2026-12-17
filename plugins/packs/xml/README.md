@@ -1,6 +1,6 @@
 # The xml plugin
 
-The `xml` plugin reads documents in five specialist XML vocabularies: DITA, S1000D, Akoma Ntoso, XBRL, and Inline XBRL. It writes Pandoc JSON through the plugin interface `weavon-plugin-1`. The module is `xml.wasm`, and a signed pack (ADR 0013) holds it with `plugin.json`. The `weavon` program does not contain the plugin.
+The `xml` plugin reads documents in five specialist XML vocabularies. These are DITA, S1000D, Akoma Ntoso, XBRL, and Inline XBRL. The plugin writes Pandoc JSON through the plugin interface `weavon-plugin-1`. The module is `xml.wasm`, and a signed pack (ADR 0013) holds it with `plugin.json`. The `weavon` program does not contain the plugin.
 
 ## Build and test
 
@@ -29,7 +29,7 @@ The plugin reads UTF-8 and UTF-16 with a byte order mark. It knows the named cha
 
 ## DITA
 
-A topic gives its title, its authors, and its creation date as metadata. The body of the topic follows. Each nested topic and each section is a header: level 1 in the root topic, and one level deeper for each nesting. Each `step` is an item of a numbered list. A `dl` or `parml` element is a definition list, a `properties` or `simpletable` element is a table, and a `note` is a block quotation.
+A topic gives its title, its authors, and its creation date as metadata. The body of the topic follows. Each nested topic and each section is a header. The header is level 1 in the root topic, and one level deeper for each nesting. Each `step` is an item of a numbered list. A `dl` or `parml` element is a definition list, a `properties` or `simpletable` element is a table, and a `note` is a block quotation.
 
 A map gives a bullet list of its topic references, nested as in the map. Each item links to the `href` of its reference, with the `navtitle` as the link text. A `topicgroup` adds its references to the list of its parent, and the plugin does not read a `reltable`. The plugin reads one file, so it does not read the topics of a map.
 
@@ -100,6 +100,7 @@ The XML parse of `weavon_archive` uses approximately half of the fuel of a fact.
 
 ## Not read
 
+- FictionBook (FB2) and OPML documents. The `weavon` program reads both formats (`-f fb2` and `-f opml`).
 - DITA content references (`conref`, `conkeyref`) and keys. The plugin shows the element as it is.
 - The topics of a DITA map, the applicability of S1000D, and the references of Akoma Ntoso to other documents. Each is in another file.
 - The `continuedAt` chains of Inline XBRL. The value of a `nonNumeric` fact is its first part.

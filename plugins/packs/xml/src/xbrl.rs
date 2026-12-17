@@ -47,7 +47,7 @@ impl Dialect for InlineXbrl {
     }
 }
 
-/// The text of a table cell: each run of white space is one space, the text
+/// The text of a table cell. Each run of white space is one space, the text
 /// of Inline XBRL `exclude` elements is not in it, and an ellipsis ends a
 /// text longer than [`MAX_CELL_BYTES`].
 #[derive(Default)]
@@ -120,7 +120,7 @@ fn period(context: &XmlElement) -> String {
     format!("{start}/{end}")
 }
 
-/// The dimensions of a context: each member of its segment and its
+/// The dimensions of a context, with each member of its segment and its
 /// scenario as `dimension=member`.
 fn dimensions(context: &XmlElement) -> String {
     let entity = context.child_local("entity");
@@ -178,8 +178,9 @@ fn unit_row(unit: &XmlElement) -> [String; 2] {
     [brief_str(attr(unit, "id").unwrap_or_default()), measure]
 }
 
-/// The value of an Inline XBRL `nonFraction` fact: its text after the
-/// transformation of `format`, the power of ten of `scale`, and the sign.
+/// The value of an Inline XBRL `nonFraction` fact. The value is its text
+/// after the transformation of `format`, the power of ten of `scale`, and
+/// the sign.
 /// `None` for a format that the plugin does not know.
 fn number(
     shown: &str,
@@ -346,8 +347,8 @@ struct Report<'e> {
 }
 
 impl<'e> Report<'e> {
-    /// Adds the facts of an instance: each element with a context outside
-    /// the instance and linkbase namespaces, also in a tuple.
+    /// Adds the facts of an instance. A fact is each element with a context
+    /// outside the instance and linkbase namespaces, also in a tuple.
     fn instance_facts(&mut self, element: &'e XmlElement) {
         for child in element.elements() {
             if is_in(child, INSTANCE) || is_in(child, LINKBASE) {
