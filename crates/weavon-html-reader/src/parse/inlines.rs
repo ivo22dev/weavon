@@ -318,8 +318,18 @@ impl<'a> Parser<'a> {
     fn inlines_or_stop(&mut self, tag: &str) -> Parse<Inlines> {
         self.furthest_failure = self.pos;
         match self.inlines_in(tag) {
-            Err(Stop::Fail) => Err(Stop::Fatal(self.furthest_failure)),
+            Err(Stop::Fail) => Err(self.stop_at(self.furthest_failure)),
             result => result,
+        }
+    }
+
+    /// Stops the conversion at a token. A paragraph, a heading or a term
+    /// fails instead, and the reader reads its text again as plain inlines.
+    fn stop_at(&self, index: usize) -> Stop {
+        if self.in_plain {
+            Stop::Fatal(index)
+        } else {
+            Stop::Fail
         }
     }
 
@@ -375,7 +385,7 @@ impl<'a> Parser<'a> {
         let content = content?;
         if self.ended_at_eof {
             self.recycle_inlines(content);
-            return Err(Stop::Fatal(self.tokens.tokens.len()));
+            return Err(self.stop_at(self.tokens.tokens.len()));
         }
         let clean = self.clean_attrs(attr_range);
         self.push_wrapped(content, out, |content| {
