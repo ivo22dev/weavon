@@ -577,6 +577,39 @@ mod tests {
         .exec()
     }
 
+    /// I-LAYOUT-01 and I-LAYOUT-02. The module of
+    /// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> has no `link`
+    /// function and no wide context, so an ambiguous character has width 1
+    /// also after East Asian text. Expected values from that module.
+    #[test]
+    fn the_module_has_the_functions_and_widths_of_pandoc() -> mlua::Result<()> {
+        let lua = Lua::new();
+        crate::module::install(&lua, 128)?;
+        lua.load(
+            r#"
+            local L = pandoc.layout
+            local names = {}
+            for name in pairs(L) do names[#names + 1] = name end
+            table.sort(names)
+            local expected = 'after_break before_non_blank bg blankline blanklines bold braces brackets '
+              .. 'cblock chomp concat cr double_quotes empty fg flush hang height inside '
+              .. 'is_empty italic lblock literal min_offset nest nestle nowrap offset parens '
+              .. 'prefixed quotes rblock real_length render space strikeout underlined '
+              .. 'update_column vfill'
+            assert(table.concat(names, ' ') == expected, table.concat(names, ' '))
+            local widths = {
+              ['±'] = 1, ['中±'] = 3, ['±中'] = 3, ['あ±'] = 3, ['αβγ'] = 3,
+              ['中αβγ'] = 5, ['中→'] = 3, ['中①'] = 3, ['中…'] = 3, ['ｱ±'] = 2,
+            }
+            for text, width in pairs(widths) do
+              assert(L.real_length(text) == width, text)
+              assert(L.offset(L.literal(text)) == width, text)
+            end
+            "#,
+        )
+        .exec()
+    }
+
     #[test]
     fn collection_keeps_charging_live_documents() -> mlua::Result<()> {
         let lua = Lua::new();
