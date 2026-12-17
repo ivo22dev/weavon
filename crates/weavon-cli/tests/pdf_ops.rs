@@ -348,6 +348,104 @@ fn reorder_appends_an_update_that_lists_the_same_pages() {
 }
 
 #[cfg(unix)]
+const LOCKED: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../weavon-pdf/tests/fixtures/encrypted/aes-128.pdf"
+);
+
+fn error(work: &Work, args: &[&str], code: i32) -> String {
+    let result = work.run(args);
+    assert_eq!(result.status.code(), Some(code), "{args:?}");
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert!(!stderr.contains("Error producing PDF"), "{stderr}");
+    stderr.replace("\r\n", "\n")
+}
+
+#[test]
+fn pdf_failures_are_plain_sentences_that_name_the_cause() {
+    let work = Work::new("errors");
+    work.write("locked.pdf", &fs::read(LOCKED).unwrap());
+    work.write("junk.pdf", b"junk");
+    let edits: [&[&str]; 11] = [
+        &["rotate", "locked.pdf", "90"],
+        &["crop", "locked.pdf", "0", "0", "10", "10"],
+        &["set-info", "locked.pdf", "Title", "Text"],
+        &["extract", "locked.pdf", "1"],
+        &["reorder", "locked.pdf", "1"],
+        &["merge", "input.pdf", "locked.pdf"],
+        &["repair", "locked.pdf"],
+        &["fill", "locked.pdf", "--flatten"],
+        &["stamp", "locked.pdf", "--text", "Draft"],
+        &["optimize", "locked.pdf"],
+        &["redact", "locked.pdf", "--term", "Heading"],
+    ];
+    let locked = "Cannot open locked.pdf because the PDF is encrypted.\n";
+    for edit in edits {
+        let args = [&["pdf"], edit, &["-o", "out.pdf"]].concat();
+        assert_eq!(error(&work, &args, 4), locked, "{args:?}");
+    }
+    assert_eq!(error(&work, &["pdf", "forms", "locked.pdf"], 4), locked);
+    assert_eq!(
+        error(
+            &work,
+            &["pdf", "verify-redaction", "locked.pdf", "--term", "a"],
+            4
+        ),
+        "Cannot check locked.pdf because the PDF is encrypted.\n"
+    );
+    assert_eq!(
+        error(
+            &work,
+            &["pdf", "rotate", "junk.pdf", "90", "-o", "out.pdf"],
+            4
+        ),
+        "Cannot open junk.pdf because the PDF is malformed at byte 0 \
+         (the first 1024 bytes have no %PDF-x.y header).\n"
+    );
+    assert_eq!(
+        error(
+            &work,
+            &["pdf", "extract", "input.pdf", "0", "-o", "out.pdf"],
+            6
+        ),
+        "The page list has page 0, and pages start at 1.\n"
+    );
+    let past = error(
+        &work,
+        &["pdf", "extract", "input.pdf", "3", "-o", "out.pdf"],
+        4,
+    );
+    assert!(
+        past.starts_with("The page list does not fit the document ("),
+        "{past}"
+    );
+    assert_eq!(
+        error(&work, &["pdf", "info", "junk.pdf"], 4),
+        "The file has no PDF header.\n"
+    );
+    let stale = [
+        "pdf",
+        "info",
+        "input.pdf",
+        "--expect-sha256",
+        &"0".repeat(64),
+    ];
+    assert_eq!(
+        error(&work, &stale, 4),
+        "The SHA-256 digest does not match the file.\n"
+    );
+    let folder = error(
+        &work,
+        &["pdf", "rotate", "input.pdf", "90", "-o", "no/out.pdf"],
+        1,
+    );
+    assert!(
+        folder.starts_with("no/out.pdf: withBinaryFile: "),
+        "{folder}"
+    );
+    assert!(!work.0.join("out.pdf").exists());
+}
+
 #[test]
 fn info_refuses_a_symbolic_link() {
     let work = Work::new("symlink");
