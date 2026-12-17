@@ -324,6 +324,29 @@ fn page_operations_keep_tags_and_follow_the_requested_order() {
     assert_eq!(work.read("damaged.pdf"), damaged);
 }
 
+#[cfg(feature = "pdf-edit")]
+#[test]
+fn reorder_appends_an_update_that_lists_the_same_pages() {
+    let work = Work::new("reorder");
+    work.ok(&["pdf", "merge", "input.pdf", "input.pdf", "-o", "pair.pdf"]);
+    let pair = work.read("pair.pdf");
+    work.ok(&["pdf", "reorder", "pair.pdf", "2,1", "-o", "swapped.pdf"]);
+    let swapped = work.read("swapped.pdf");
+    assert!(swapped.starts_with(&pair));
+    check_ua(&swapped);
+    let pages = |bytes: &[u8]| {
+        let source = SliceSource(bytes);
+        let doc = CosDoc::open(&source, strict()).unwrap();
+        let refs: Vec<_> = doc.pages().unwrap().iter().map(|page| page.r).collect();
+        refs
+    };
+    let mut order = pages(&pair);
+    order.reverse();
+    assert_eq!(pages(&swapped), order);
+    work.fails(&["pdf", "reorder", "pair.pdf", "2", "-o", "bad.pdf"]);
+    assert!(!work.0.join("bad.pdf").exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn info_refuses_a_symbolic_link() {
