@@ -444,8 +444,8 @@ impl Writer<'_> {
         let plain = stringify(label);
         let (_, text, _) = split_edges(self.styled_inlines(Style::Label, label, depth)?);
         let url = &target.url;
-        if plain == *url || url.strip_prefix("mailto:") == Some(&plain) {
-            return Ok(literal(plain));
+        if let Some(text) = super::uri::bare_link(label, url) {
+            return Ok(literal(text));
         }
         if self.options.reference_links
             && !plain.is_empty()

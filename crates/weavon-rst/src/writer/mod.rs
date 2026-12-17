@@ -2,6 +2,7 @@ mod blocks;
 mod inlines;
 mod standalone;
 mod tables;
+mod uri;
 
 use crate::CrateResult as Result;
 use weavon_ast::{Attr, Block, Pandoc, Text};
