@@ -113,8 +113,9 @@ impl<'a> Parser<'a> {
         if self.in_plain {
             !is_block_name(name) && !is_either_name(name)
         } else {
-            // An XML declaration is a processing instruction here.
-            !is_block_name(name) || name == "?xml"
+            // An XML declaration is a processing instruction here, and the
+            // close tag of a `style` or `script` element is raw HTML.
+            !is_block_name(name) || matches!(name, "?xml" | "style" | "script")
         }
     }
 
