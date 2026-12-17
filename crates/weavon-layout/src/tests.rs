@@ -716,13 +716,20 @@ impl std::fmt::Debug for Derived<'_> {
             Node::Concat(..) => {
                 doc.field(&Concat(items(self.0).into_iter().map(Derived).collect()))
             }
-            node => match Shell::of(node) {
-                Some((shell, inner)) => {
-                    let (name, value) = shell.debug_parts();
-                    doc.field(&Shelled(name.trim_end_matches('('), value, Derived(inner)))
-                }
-                None => doc.field(node),
-            },
+            Node::Prefixed(prefix, inner) => {
+                doc.field(&Shelled("Prefixed", Some(prefix), Derived(inner)))
+            }
+            Node::BeforeNonBlank(_, inner) => {
+                doc.field(&Shelled("BeforeNonBlank", None, Derived(inner)))
+            }
+            Node::Flush(_, inner) => doc.field(&Shelled("Flush", None, Derived(inner))),
+            Node::Styled(style, inner) => {
+                doc.field(&Shelled("Styled", Some(style), Derived(inner)))
+            }
+            Node::Linked(target, inner) => {
+                doc.field(&Shelled("Linked", Some(target), Derived(inner)))
+            }
+            node => doc.field(node),
         };
         doc.finish()
     }
