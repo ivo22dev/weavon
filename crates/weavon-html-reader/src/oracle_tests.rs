@@ -96,3 +96,36 @@ fn a_tag_and_a_reference_name_use_the_letters_of_haskell() {
         ),
     ]);
 }
+
+// I-HTMLR-28: a `\ref`, `\eqref` or `\refname` command takes spaces, an
+// optional `*` and spaces before its arguments. The warnings of
+// `pandoc lua` for `\refname` are not in the output of the program.
+#[test]
+fn a_reference_takes_a_star_after_spaces() {
+    assert_cases(&[
+        (
+            r#"html+raw_tex"#,
+            r#"<p>\ref *x</p>"#,
+            r#"[{"t":"Para","c":[{"t":"RawInline","c":["tex","\\ref *"]},{"t":"Str","c":"x"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+raw_tex"#,
+            r#"<p>\ref  *  {x} \eqref * [a]{y}</p>"#,
+            r#"[{"t":"Para","c":[{"t":"RawInline","c":["tex","\\ref  *  {x}"]},{"t":"Space"},{"t":"RawInline","c":["tex","\\eqref * [a]{y}"]}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+raw_tex"#,
+            r#"<p>\ref ** {x}</p>"#,
+            r#"[{"t":"Para","c":[{"t":"RawInline","c":["tex","\\ref *"]},{"t":"Str","c":"*"},{"t":"Space"},{"t":"Str","c":"{x}"}]}]"#,
+            &[],
+        ),
+        (
+            r#"html+raw_tex"#,
+            r#"<p>\refname * x \refname*{x}</p>"#,
+            r#"[{"t":"Para","c":[{"t":"RawInline","c":["tex","\\refname * "]},{"t":"Str","c":"x"},{"t":"Space"},{"t":"RawInline","c":["tex","\\refname*"]},{"t":"Str","c":"{x}"}]}]"#,
+            &[],
+        ),
+    ]);
+}
