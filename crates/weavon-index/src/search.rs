@@ -99,17 +99,22 @@ pub struct Query<'a> {
     pub limit: usize,
     /// The ranking parameters.
     pub params: Bm25Params,
+    /// The one field that the terms must be in, or `None` for each field.
+    /// A hit then names a block of that field, or the title for
+    /// [`BlockKind::Title`].
+    pub kind: Option<BlockKind>,
 }
 
 impl<'a> Query<'a> {
-    /// Returns a query for `text` with [`QueryMode::All`], 10 hits and the
-    /// default parameters.
+    /// Returns a query for `text` with [`QueryMode::All`], 10 hits, the
+    /// default parameters and each field.
     pub fn new(text: &'a str) -> Self {
         Query {
             text,
             mode: QueryMode::All,
             limit: 10,
             params: Bm25Params::default(),
+            kind: None,
         }
     }
 }
@@ -126,6 +131,8 @@ pub struct SearchHit<'a> {
     /// The locator of the block with the most query terms, or `None` when
     /// only the title matches.
     pub locator: Option<&'a str>,
+    /// The field of that block, or [`BlockKind::Title`] for the title.
+    pub kind: BlockKind,
     /// The byte range of that block in the source file, when known.
     pub source_span: Option<Range<u64>>,
     /// About 200 characters of the block, or of the title, around the
@@ -215,7 +222,7 @@ pub(crate) fn search<'a>(
     if query.mode == QueryMode::All && rows.iter().any(Option::is_none) {
         return Ok(Vec::new());
     }
-    let (scores, matched) = bm25f(index, &rows, &query.params, interrupt)?;
+    let (scores, matched) = bm25f(index, &rows, query, interrupt)?;
     let need = match query.mode {
         QueryMode::All => rows.len() as u32,
         QueryMode::Any => 1,
@@ -247,7 +254,7 @@ pub(crate) fn search<'a>(
         let holds = matched[next.doc as usize] == all_terms
             && phrase
                 .as_deref()
-                .is_some_and(|phrase| holds_phrase(index, next.doc, phrase));
+                .is_some_and(|phrase| holds_phrase(index, next.doc, phrase, query.kind));
         let hit = Hit {
             ranked: Ranked {
                 score: if holds {
@@ -267,16 +274,19 @@ pub(crate) fn search<'a>(
     Ok(top
         .into_sorted_vec()
         .into_iter()
-        .map(|Reverse(hit)| make_hit(index, hit.ranked, hit.phrase, &terms))
+        .map(|Reverse(hit)| make_hit(index, hit.ranked, hit.phrase, &terms, query.kind))
         .collect())
 }
 
 fn bm25f(
     index: &CorpusIndex,
     rows: &[Option<&TermRow>],
-    params: &Bm25Params,
+    query: &Query<'_>,
     interrupt: &Interrupt,
 ) -> Result<(Vec<f32>, Vec<u32>), IndexError> {
+    let params = &query.params;
+    let in_query =
+        |&(kind, tf): &(BlockKind, u32)| tf > 0 && query.kind.is_none_or(|only| only == kind);
     let docs = &index.tables.docs;
     let count = docs.len() as f64;
     let average = (index.tables.total_tokens as f64 / count).max(1.0);
@@ -288,11 +298,15 @@ fn bm25f(
         let df = f64::from(row.df);
         let idf = (1.0 + (count - df + 0.5) / (df + 0.5)).ln();
         for (doc, tf) in index.postings(row) {
+            let fields = tf.fields();
+            if !fields.iter().any(in_query) {
+                continue;
+            }
             let doc = doc as usize;
             matched[doc] += 1;
-            let weighted: f64 = tf
-                .fields()
+            let weighted: f64 = fields
                 .iter()
+                .filter(|field| in_query(field))
                 .map(|&(kind, tf)| f64::from(tf) * f64::from(params.weight(kind)))
                 .sum();
             if weighted > 0.0 {
@@ -304,17 +318,16 @@ fn bm25f(
     Ok((scores, matched))
 }
 
-fn holds_phrase(index: &CorpusIndex, doc: u32, phrase: &str) -> bool {
+fn holds_phrase(index: &CorpusIndex, doc: u32, phrase: &str, kind: Option<BlockKind>) -> bool {
     let tables = &index.tables;
     let title = tables.docs[doc as usize].title.get(&tables.strings);
-    std::iter::once(title)
-        .chain(
-            index
-                .doc_blocks(doc)
-                .iter()
-                .map(|block| block.text.get(&tables.text)),
-        )
-        .any(|text| text_holds(text, phrase))
+    let in_field = |field: BlockKind| kind.is_none_or(|only| only == field);
+    in_field(BlockKind::Title) && text_holds(title, phrase)
+        || index
+            .doc_blocks(doc)
+            .iter()
+            .filter(|block| in_field(block.kind))
+            .any(|block| text_holds(block.text.get(&tables.text), phrase))
 }
 
 fn text_holds(text: &str, phrase: &str) -> bool {
@@ -398,11 +411,15 @@ fn make_hit<'a>(
     hit: Ranked,
     phrase: bool,
     terms: &[&str],
+    kind: Option<BlockKind>,
 ) -> SearchHit<'a> {
     let tables = &index.tables;
     let doc = &tables.docs[hit.doc as usize];
     let mut best: Option<(usize, usize, Vec<Range<usize>>)> = None;
     for (position, block) in index.doc_blocks(hit.doc).iter().enumerate() {
+        if kind.is_some_and(|only| only != block.kind) {
+            continue;
+        }
         let text = block.text.get(&tables.text);
         if !may_hold_a_term(text, terms) {
             continue;
@@ -421,6 +438,7 @@ fn make_hit<'a>(
             score: hit.score,
             phrase,
             locator: None,
+            kind: BlockKind::Title,
             source_span: None,
             snippet,
             highlights,
@@ -433,6 +451,7 @@ fn make_hit<'a>(
         score: hit.score,
         phrase,
         locator: Some(block.locator.get(&tables.strings)),
+        kind: block.kind,
         source_span: block.source_span.clone(),
         snippet,
         highlights,
