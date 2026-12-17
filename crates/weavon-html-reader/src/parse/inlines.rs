@@ -186,13 +186,7 @@ impl<'a> Parser<'a> {
             "a" => self.link(attr_range, out),
             "img" => self.image(attr_range, out),
             "code" | "tt" | "samp" | "var" => self.code(name, attr_range, out),
-            "span" if self.has(Extension::NativeSpans) => self.span(attr_range, out),
-            "span" if !self.has(Extension::RawHtml) => {
-                let mut content = self.inlines_in("span")?;
-                out.append_from(&mut content);
-                self.recycle_inlines(content);
-                Ok(())
-            }
+            "span" => self.span(attr_range, out),
             "svg" if self.has(Extension::RawHtml) => Err(Stop::Fail),
             "svg" => self.svg(attr_range, out),
             "script" => self.script_math(attr_range, out),
@@ -612,6 +606,19 @@ impl<'a> Parser<'a> {
     fn span(&mut self, attr_range: AttrRange, out: &mut Inlines) -> Parse<()> {
         let clean = self.clean_attrs(attr_range);
         let attr = to_attr(&clean);
+        let helper = MathHelper::of(&attr.classes);
+        if helper.is_some() || !self.has(Extension::NativeSpans) {
+            if helper.is_none() && self.has(Extension::RawHtml) {
+                self.raw_inline(out);
+                return Ok(());
+            }
+            let mut content = self.inlines_in("span")?;
+            if helper != Some(MathHelper::Dropped) {
+                out.append_from(&mut content);
+            }
+            self.recycle_inlines(content);
+            return Ok(());
+        }
         let small_caps = attr.classes.iter().any(|class| class == "smallcaps")
             || attribute(&clean, "style")
                 .and_then(|style| style_property(style, "font-variant"))
@@ -667,7 +674,16 @@ impl<'a> Parser<'a> {
     /// has the identifier and the classes of the SVG element.
     fn svg(&mut self, attr_range: AttrRange, out: &mut Inlines) -> Parse<()> {
         let full = to_attr(&self.clean_attrs(attr_range));
-        let attr = Attr::new(full.id, full.classes, Vec::new());
+        let fixed_width = full
+            .classes
+            .iter()
+            .any(|class| matches!(class.as_str(), "fa-fw" | "fa-w-14" | "fa-w-16"));
+        let width = if fixed_width {
+            vec![(Text::new("width"), Text::new("1em"))]
+        } else {
+            Vec::new()
+        };
+        let attr = Attr::new(full.id, full.classes, width);
         let end = self.element_end("svg");
         let mut raw = String::new();
         let mut index = self.pos;
@@ -825,6 +841,35 @@ fn codify_into(attr: &Attr, inlines: impl ExactSizeIterator<Item = Inline>, out:
         out.push(inner);
     }
     flush(&mut run, out);
+}
+
+/// What Pandoc keeps of a `span` that KaTeX or MathJax writes next to the
+/// math.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MathHelper {
+    /// The HTML copy of KaTeX math, or the preview or HTML output of
+    /// MathJax: nothing.
+    Dropped,
+    /// The MathML copy of MathJax: the content without the `span`.
+    Unwrapped,
+}
+
+impl MathHelper {
+    fn of(classes: &[Text]) -> Option<Self> {
+        let dropped = |class: &Text| {
+            matches!(
+                class.as_str(),
+                "MathJax_Preview" | "MathJax_CHTML" | "mjx-chtml"
+            )
+        };
+        if matches!(classes, [class] if class == "katex-html") || classes.iter().any(dropped) {
+            Some(Self::Dropped)
+        } else if classes.iter().any(|class| class == "MJX_Assistive_MathML") {
+            Some(Self::Unwrapped)
+        } else {
+            None
+        }
+    }
 }
 
 /// Writes the standard base64 form of `bytes`.
