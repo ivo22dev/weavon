@@ -307,14 +307,16 @@ impl Special {
         let name = collect(chars, index + 1, at);
         let end = if name == "begin" {
             self.environment(chars, at)?
-        } else if name == "refname" {
-            // A macro of the reference without arguments.
+        } else if name.starts_with("ref") || name.starts_with("eqref") {
+            at = skip_spaces(chars, at);
             if chars.get(at) == Some(&'*') {
                 at += 1;
             }
-            skip_spaces(chars, at)
-        } else if name.starts_with("ref") || name.starts_with("eqref") {
-            self.reference_arguments(chars, at)?
+            if name == "refname" {
+                skip_spaces(chars, at)
+            } else {
+                self.reference_arguments(chars, at)?
+            }
         } else {
             return None;
         };
@@ -322,14 +324,11 @@ impl Special {
         Some((raw, end))
     }
 
-    /// Returns the end of the arguments of `\ref` after the name at `at`: an
-    /// optional `*`, spaces, groups in brackets with the spaces after each, an
-    /// optional number, then adjacent groups in braces. A brace group without
-    /// an end fails. After a tab, no group follows.
+    /// Returns the end of the arguments of `\ref` after the star at `at`:
+    /// spaces, groups in brackets with the spaces after each, an optional
+    /// number, then adjacent groups in braces. A brace group without an end
+    /// fails. After a tab, no group follows.
     fn reference_arguments(&mut self, chars: &[char], mut at: usize) -> Option<usize> {
-        if chars.get(at) == Some(&'*') {
-            at += 1;
-        }
         let name_end = at;
         at = skip_spaces(chars, at);
         if chars
